@@ -1,0 +1,77 @@
+# context.md — LearnHW-Max-Ye
+
+给 AI 和自己看的项目备忘：记录现状和已定的决定，不记流水账。有变化就直接改这里。
+
+## 项目是什么
+- Harvard-Westlake 课程网站 LearnHW 的个人 fork，用来完成 **Learning Widget Project** 作业。
+- 作业说明：https://harvard-westlake.github.io/Topics/view.html?ref=theiss&path=LearningWidget/LearningWidget/README.md
+  （仓库里**没有** `ASSIGNMENT.md`；网页靠 JS 渲染，curl 拿不到原文，需要用户贴原文。PR 目标、提交信息格式、刷新保留进度的标准都还没对过原文。）
+- 本地：`~/git/Topics CS/LearnHW-Max-Ye`（原来在 `~/git/LearnHW-Max-Ye`，后来移到这里）。
+- GitHub：`origin` = `git@github.com:Leeklinghu/LearnHW-Max-Ye.git`；`upstream` = `Harvard-Westlake/LearnHW`。
+- Firebase 项目 `learnhw-max-ye` → https://learnhw-max-ye.web.app（`.firebaserc` 已指向它，已部署过一次原版）。
+- 参考站：https://learnhw.web.app，样式规范：https://learnhw.web.app/admin。
+
+## 结构
+- 前端在 `app/`：React 19 + TypeScript + Vite + react-router-dom 7，测试用 Vitest。
+- 路由在 `app/src/App.tsx`；较重的页面用 `lazy()` 加载。
+- 通用小工具路由读 `app/src/pages/widgetMaps.ts`（`HISTORY_WIDGETS` 等）。现有历史小工具都是 `public/static/history/widgets/` 下的静态 HTML；新的 React 小工具放 `app/src/widgets/<科目>/<名字>/`（目前只有 `code`、`math`）。
+- 历史板块：`/history`（`app/src/history/History.tsx`），另有 `/history/world`、`/history/lecture`。
+- 首页：`app/src/pages/Home.tsx`。
+- 样式：`app/src/index.css`、`secondary.css`；共用组件在 `app/src/components/`（`widget.tsx` 里有 `WidgetShell`、`OperationField`、`MetricsDisplay`，图标在 `icons.tsx`）。
+- 样式规范源码：`app/src/admin/StyleGuide.tsx`（`/admin` 页面）。做界面前先看它；只能用 HW 品牌色和现有 class。
+
+## 构建与部署
+```bash
+cd app && npm ci          # 首次
+npm run dev               # 本地 127.0.0.1:5180
+npm test                  # Vitest
+npm run build             # 输出到 ../public（emptyOutDir: false）
+cd .. && firebase deploy --only hosting
+```
+- `firebase.json` 已有 `/history/**` → `/index.html` 的 rewrite，新的 `/history/...` 页面不用改它。
+- Firebase CLI：部署前用 `firebase login:list` 核对当前登录账号，并确认目标项目为 `learnhw-max-ye`。
+
+## 注意事项
+- `package.json` 里**还没有 `firebase` 前端 SDK**；装它需要用户同意。
+- Firebase 的 Google 登录和 Firestore **还没开启**，用户说先不做（开启前要征得同意）。
+- 用户不希望未经同意就新建文件、安装依赖或改设置；只读检查可以直接做。
+- 作业要求：`PLAN.md` 必须在任何小工具代码之前提交；所有小工具代码在分支上，不进 `main`；控制台零报错；刷新后保留进度；手机可用；首页有按钮进入；最后开 pull request。
+
+## 样式规范（来自 /admin，原 learnhw-dev 技能）
+只在本项目使用：这里按 HW 品牌规范来，**不要**套用户个人网页审美档案（那是给他自己的网站的），除非他另外说。`app/src/admin/StyleGuide.tsx` 是最新标准，与下面不符时以它为准。
+
+**品牌色（CSS 变量）**
+- 主色（只用实色）：`--hw-brand-black #000`、`--hw-brand-red #DA0016`、`--hw-brand-gold #EDA300`。
+- 辅色，各有 100 / `-50` / `-20` 三档：`--hw-secondary-blue #539ADC`、`-black #4D4D4D`、`-khaki #BFC299`、`-orange #FA7300`、`-green #9CCA00`。
+- 也会用到：`--hw-red`、`--hw-gold`、`--hw-success(-20)`、`--hw-warning`、`--hw-brand-red-20`、`--hw-brand-gold-20/-50`、`--hw-border`、`--hw-radius-sm`。只能用这些颜色。
+- 内存格背景：`--hw-memory-grid-bg` = `color-mix(in srgb, var(--hw-secondary-khaki) 12%, white)`。
+
+**字体**：Source Sans。标题 Black，副标题 Semibold，正文 Light/Regular（备用 Arial）。class：`.h1`–`.h6`、`.lead`、`.eyebrow`（面板标题写成 `h2.h5.eyebrow`）、`.muted`、`.red`、`.link`。
+
+**组件 class**
+- 布局：`.page`、`.container`、`.panel`、`.stack-xs/sm/md`、`.grid .grid-2/3`、`.grid-3@md`、`.gap-sm/md/lg`、`.divider`、`.divider--labeled`。
+- 按钮：`.btn` + `--outline --ghost --caps --sm --lg --block`。
+- 徽标 `.badge--primary/neutral/accent`；提示 `.alert--info/success/warning`；toast：`.toast-stack > .toast--info/success/warning/error`，含 `__icon`、`__close`。
+- 表单：`.form .label .input .select .textarea .input-group .input-prefix .input-suffix .helper-text .checkbox .radio .switch .switch__slider .range .input-file .is-valid/.is-invalid .valid-text .error-text`。控件高度 ≥44px、1px 边框、清楚的焦点环、不能溢出。
+- 表格 `.table .table--sm`；代码 `pre.code-block` + `.code-block__lang`，行内 `<code>`。
+- 提示气泡 `.tooltip-wrap > .tooltip-tip`。弹窗：`.popup-overlay` > `section.panel.popup(.popup--sm)`，带 `role=dialog aria-modal aria-labelledby`、`.popup__header`、`.popup__close`（`btn--outline btn--sm`）；打开时锁滚动，Esc 和点外面都能关闭。
+- 进度 `.progress(--sm/--lg) > .progress__bar(--success/--gold)`、`.progress-labeled__header`；骨架屏 `.skeleton--heading/text/rect/circle`；空状态 `.empty-state`（`__icon __title __body`）。
+- 导航：`.breadcrumb`（`__item __link __sep __current`）、`.tabs > .tab.active` + `.tab-panel.active`、`.accordion__item/__trigger[aria-expanded]/__chevron/__body`、`.segment-group > .segment.active`、`.chip(--active/--gold) .chip__remove`。
+- 数据展示：`.selectable-card(.active)`（`__icon __title __sub`）、`.callout(--info/--error)` + `__title`、`.step-cards > .step-card(--gold)`（`__num __title __body`）、`.stat-card`（`__label __value __delta--up/down`）、`.metrics-grid > .metric`（`__label __value __note`）、`.canvas-card`（`__label __area`）、`.legend-key > .legend-key__item > .legend-key__dot`。
+- 内存格：`.mem-viz-frame[data-label]` > `.mem-grid`（`--mem-cols`，默认 10）> `.mem-cell` + `--allocated --filled --current --copy`。比特：`.bit-word-container > .bit-byte-group > .bit-tile--zero/--one(--highlight)`。
+- 图例颜色约定：红 = 激活 / 已填 / 1；金 = 修改 / 当前；卡其 = 空闲 / 未用 / 0；绿 = 已访问 / 复制中。
+
+**图标**：`components/icons.tsx` 里有 IconCpu、Memory、Binary、Stack、Hash、Key、Lock、Graph、Grid、Function、Inbox、Search、Gamepad、Floppy、Phone、Desktop；参数 `size`（默认 32）、`color`（默认 currentColor）、`className`。界面里用 SVG 图标，不用 emoji。
+
+**页面模板**
+- 小工具：`WidgetShell`（`controls`、`children`、`info?`）→ `.widget-shell--two-col`（左栏 300px，720px 以下变一栏）或 `--three-col`（300 + 自适应 + 280；1100px 以下 info 移到下面，720px 以下全部堆叠）。每组“输入框 + 按钮”用 `OperationField`（`htmlFor label buttonLabel onAction disabled? hint?`）；指标用 `MetricsDisplay`（`metrics:{label,value,note?}[]`）。旧写法：`.controls-container > .sidebar + .chartarea`。
+- 概览页：`OverviewPage(eyebrow,title,blurb,backTo?)` → `OverviewGroup(label, accent gray|red|gold|black)` → `OverviewSection(eyebrow,title,blurb,takeaways,links,hero,watermark,accent)`；`OverviewConnector` 只用在叙事上前后相连的段落之间。路由 `/<科目>/overview`，没有的话重定向到 `/#subject-<key>`。
+- 首页 / 科目页：`.widgets-page`、h1、`.widgets-grid > a.widget-card > .title-row h3 + p + span.button`；科目页面板标题用 `h2.h5.eyebrow`。
+
+## 当前任务：Causal Web（因果网）历史小工具
+
+规划阶段已完成。`causal-web` 分支首个提交 `20e7287`（`(Widget-1): Committed Plan`）仅含 [PLAN.md](PLAN.md)，已推送至 GitHub。尚未开始实现。PR 目标和截止日期仍待确认。`context.md` 纳入版本控制，后续提交一并包含相关更新，不记录个人登录邮箱。
+
+- 选定原型 `~/Downloads/Causal-Web-Graph-Studio.html` 的 **Social** 视图：圆形黑白图像节点、曲线箭头、底部时间轴、可展开详情。其他四种视觉模式为选做。
+- 核心是解释“先发生”与“导致”的区别。示例为一战爆发（13 个事件、17 条连线），保留 Titanic 反例。Focus 展开邻居，Trace 逐层追踪，Path 查找有向最短路径；节点布局不表示时间顺序。
+- 英文界面，手写 SVG，不引入图形库。无需登录即可编辑本地副本；云端保存、登录和分享须另行批准。
