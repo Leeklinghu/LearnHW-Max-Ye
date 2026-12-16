@@ -70,8 +70,9 @@ cd .. && firebase deploy --only hosting
 
 ## 当前任务：Causal Web（因果网）历史小工具
 
-规划阶段已完成。`causal-web` 分支首个提交 `20e7287`（`(Widget-1): Committed Plan`）仅含 [PLAN.md](PLAN.md)，已推送至 GitHub。尚未开始实现。PR 目标和截止日期仍待确认。`context.md` 纳入版本控制，后续提交一并包含相关更新，不记录个人登录邮箱。
+规划阶段已完成。`causal-web` 分支首个提交 `20e7287`（`(Widget-1): Committed Plan`）仅含 [PLAN.md](PLAN.md)。用户确认将方案、独立 Graph Studio 原型和项目说明合入自己的 `main`，空白预览只保留在本地。这不是最终作业提交；LearnHW 内的 React 小工具尚未实现，后续仍在功能分支开发。PR 目标和截止日期仍待确认。后续提交一并包含 `context.md` 相关更新，不记录个人登录邮箱。
 
-- 选定原型 `~/Downloads/Causal-Web-Graph-Studio.html` 的 **Social** 视图：圆形黑白图像节点、曲线箭头、底部时间轴、可展开详情。其他四种视觉模式为选做。
+- 选定原型 `Causal-Web-Graph-Studio.html` 的 **Social** 视图：圆形黑白图像节点、曲线箭头、底部时间轴、可展开详情。其他四种视觉模式为选做。
+- 五视图原型（含一战示例）单独发布在 https://learnhw-max-ye-graph-studio.web.app/ 。更新时仅将该 HTML 作为 `index.html`，用独立 Hosting 配置指定 `site: learnhw-max-ye-graph-studio`，项目仍为 `learnhw-max-ye`。不要覆盖 LearnHW 主站。访客草稿仅保存在各自浏览器中。
 - 核心是解释“先发生”与“导致”的区别。示例为一战爆发（13 个事件、17 条连线），保留 Titanic 反例。Focus 展开邻居，Trace 逐层追踪，Path 查找有向最短路径；节点布局不表示时间顺序。
 - 英文界面，手写 SVG，不引入图形库。无需登录即可编辑本地副本；云端保存、登录和分享须另行批准。
