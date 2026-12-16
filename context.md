@@ -14,7 +14,7 @@
 ## 结构
 - 前端在 `app/`：React 19 + TypeScript + Vite + react-router-dom 7，测试用 Vitest。
 - 路由在 `app/src/App.tsx`；较重的页面用 `lazy()` 加载。
-- 通用小工具路由读 `app/src/pages/widgetMaps.ts`（`HISTORY_WIDGETS` 等）。现有历史小工具都是 `public/static/history/widgets/` 下的静态 HTML；新的 React 小工具放 `app/src/widgets/<科目>/<名字>/`（目前只有 `code`、`math`）。
+- 通用小工具路由读 `app/src/pages/widgetMaps.ts`（`HISTORY_WIDGETS` 等）。旧历史小工具在 `public/static/history/widgets/` 下；React 小工具放 `app/src/widgets/<科目>/<名字>/`，Causal Web 单独走 React 路由。
 - 历史板块：`/history`（`app/src/history/History.tsx`），另有 `/history/world`、`/history/lecture`。
 - 首页：`app/src/pages/Home.tsx`。
 - 样式：`app/src/index.css`、`secondary.css`；共用组件在 `app/src/components/`（`widget.tsx` 里有 `WidgetShell`、`OperationField`、`MetricsDisplay`，图标在 `icons.tsx`）。
@@ -70,7 +70,11 @@ cd .. && firebase deploy --only hosting
 
 ## 当前任务：Causal Web（因果网）历史小工具
 
-规划阶段已完成。`causal-web` 分支首个提交 `20e7287`（`(Widget-1): Committed Plan`）仅含 [PLAN.md](PLAN.md)。用户确认将方案、独立 Graph Studio 原型和项目说明合入自己的 `main`，空白预览只保留在本地。这不是最终作业提交；LearnHW 内的 React 小工具尚未实现，后续仍在功能分支开发。PR 目标和截止日期仍待确认。后续提交一并包含 `context.md` 相关更新，不记录个人登录邮箱。
+`causal-web` 首个提交 `20e7287`（`(Widget-1): Committed Plan`）仅含 [PLAN.md](PLAN.md)。方案、原型和项目说明已合入个人 `main`，空白预览仅留本地。小工具在功能分支开发，PR 目标和截止日期待确认。后续提交一并包含 `context.md` 相关更新，不记录个人登录邮箱。
+
+- 阶段 1（可视化 + 初始输入）：`Phase-1-Visualization` 从 `main` 分出。`/history/causal-web` 懒加载 `app/src/widgets/history/causal-web/`，独立页头。**首次打开是空白画布**，三个入口：新建（首个事件 → Add event / Connect，连线必须选类型并写解释）、加载一战示例（只读，默认选中 Britain enters）、导入 JSON（粘贴或选文件，整体校验，失败不动草稿）。学生草稿只有一份，存 `localStorage` 键 `learnhw.causal-web.draft`（version 1），刷新直接回到草稿；新建/导入会替换草稿，界面会先提示。
+- 文件：`model.ts`（类型 + 示例与手调坐标 preset）、`validate.ts`（日期、事件、连线、导入校验）、`draft.ts`（读写草稿）、`layout.ts`（示例用 preset；学生网按因果层级自动排布，无连线事件单独放最后）、`graph.tsx`（SVG，无图片时显示首字母）、`forms.tsx`（原生 `<dialog>` 表单）、`start.tsx`、`workspace.tsx`、`sample.ts`（导入示例：美国革命，Boston Massacre 故意不连）、`index.tsx`。局部测试：在 `app/` 下运行 `npm test -- src/widgets/history/causal-web`。
+- 后续阶段：2 图探索（搜索、Focus、Trace、Path、视图控制）；3 时间轴；4 完整编辑（改/删、撤销、批量输入、多份网、示例副本）；5 首页与历史页入口、验收及获批后交付。
 
 - 选定原型 `Causal-Web-Graph-Studio.html` 的 **Social** 视图：圆形黑白图像节点、曲线箭头、底部时间轴、可展开详情。其他四种视觉模式为选做。
 - 五视图原型（含一战示例）单独发布在 https://learnhw-max-ye-graph-studio.web.app/ 。更新时仅将该 HTML 作为 `index.html`，用独立 Hosting 配置指定 `site: learnhw-max-ye-graph-studio`，项目仍为 `learnhw-max-ye`。不要覆盖 LearnHW 主站。访客草稿仅保存在各自浏览器中。

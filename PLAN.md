@@ -8,9 +8,17 @@ Did it happen first, or did it cause what came next? Students often see dates on
 
 ## First visit
 
-Open **The road to World War I** in Social, with all dates visible. Select **Britain enters** as in the reference. Ask: “Why did Britain enter the war? Which event was the immediate trigger, and what had been building for years?” The learner can compare the invasion of Belgium with the arms race by selecting the two incoming arrows. The Titanic sank earlier, but it has no link. Its date alone is not evidence.
+Start with an **empty Social canvas**, not a preloaded history lesson. No account is needed. Offer three ways to begin:
 
-The example is safe to explore. The first content edit creates a local copy, leaving the original intact. **My webs** also offers a blank web. No account is needed.
+- **Create a new web** — name the web (optional) and enter the first event. Show it immediately. Add another event, choose the cause and effect, select a relationship type and explain the connection.
+- **Load an example** — open **The road to World War I** with all dates visible and **Britain enters** selected. The original stays separate from student work. Ask: “Why did Britain enter the war? Which event was the immediate trigger, and what had been building for years?” Compare the two incoming arrows. The Titanic sank earlier but has no link. Its date alone is not evidence.
+- **Import data** — choose a local JSON file or paste JSON. Validate the whole web before displaying it. Explain errors without replacing the current draft. No data is sent to a server.
+
+**Input → validation → visualization.** Use the same Social graph and inspector for all three paths. Arrange student events automatically, including isolated events. Draw only explicitly supplied, explained links. Never infer causation from date order, placement or proximity. Returning students can resume a saved draft without loading the example. Confirm before replacing a draft. When example editing is enabled, the first edit makes a copy.
+
+### Local JSON format
+
+Use an object with an optional `title`, an `events` array (1–50 entries) and an optional `links` array. Each event has a unique string `id`, a `title`, and optionally `date` (use `?` for unknown), `end`, `description` and `source` (HTTP or HTTPS URL). Links reference event IDs in `from` and `to` and require `type` (`direct`, `trigger` or `condition`) and `reason`; `source` is optional. Reject invalid dates, missing endpoints, self-links, duplicate directed links and blank explanations. A file with events only produces **zero arrows**.
 
 ## Social: the primary workspace
 
@@ -40,7 +48,7 @@ The example is safe to explore. The first content edit creates a local copy, lea
 - Create, rename, duplicate and delete local webs. Confirm destructive actions. Limit each web to 50 events.
 - Add or edit an event: title (required, up to 60 characters), date or unknown, optional end date, description (up to 300 characters) and source. Warn on matching title and date without blocking. Deleting an event also removes its incident links; Undo restores the event and links together.
 - Select the cause, choose **Connect**, then select the effect. Shift-drag is a desktop shortcut. **Add effect** creates a new event with its link in one operation. Require a relationship type and nonblank explanation. Block self-links and duplicate directed links; offer to edit an existing one.
-- Warn about explanations under eight words, chronology-only reasoning, an effect clearly predating its cause, or a cycle. Do not infer a contradiction from overlapping or incomplete dates. These checks do not grade historical accuracy. No AI, uploads or teacher dashboard.
+- Warn about explanations under eight words, chronology-only reasoning, an effect clearly predating its cause, or a cycle. Do not infer a contradiction from overlapping or incomplete dates. These checks do not grade historical accuracy. No AI, server uploads or teacher dashboard.
 - Accept year, year-month, full date, ranges, approximate dates and BCE; reject year zero and invalid dates. Order by start, then end, then manual order. Put less precise dates first within a period. Approximation does not change sort order. Order 1 BCE immediately before 1 CE.
 - Batch entry: `time | title` per line, preview errors before saving. Support `1914`, `1914-06`, `1914-06-28`, `c. 1914`, `500 BCE`, `?`. Additional named-month and range parsing can follow.
 
@@ -74,10 +82,18 @@ For example, **Belgium invaded → Britain enters** is a trigger: Britain had gu
 - **Optional views:** Signals (glowing points), Archive (pinned photos), Metro (station routes) and Orbit (selected event at the center). Only show the header switcher when alternatives work. Reuse one web and selection across views; save layouts separately. Do not build five separate widgets.
 - **Later:** area, group and duration tags and filters. Google sign-in, cloud save and read-only sharing require separate approval for the Firebase SDK and services. Offer one-time local import. Check serialized size before saving a web as one Firestore document at `users/{uid}/webs/{webId}`. Enforce owner-only access. Public copies at `shared/{shareId}` use random IDs, allow direct reads but not listing, and require an authenticated owner for creation, updates and deletion. Keep ownership immutable, omit author names by default, update published copies with edits and delete them on revocation. Start closed, test `firestore.rules`, configure and deploy rules separately from Hosting.
 
-## Build order and acceptance checks
+## Five development phases
+
+1. **Visualization and initial input** — start empty. Create events and explained links, import local JSON, and load the WWI example on request. Render all three paths in Social with selection, highlighting, sources and the inspector. Protect one local draft between visits.
+2. **Interactive exploration** — search, filter, Focus, Trace, Path, drag, pan, zoom, Reflow, Fit and Reset.
+3. **Timeline and reasoning** — sort dates, handle unknowns and ties, and play or scrub through the events without inventing causal links.
+4. **Full editing and persistence** — edit and delete, undo, duplicate, batch entry, reasoning warnings, editable example copies and multiple saved webs with layouts.
+5. **Integration and delivery** — add Home and History entry points, check accessibility and mobile use, verify the assignment, then deploy and submit only after approval.
+
+## Acceptance checks
 
 1. Verify assignment wording, PR target and commit labels before submission. Proposed branch: `causal-web`; first commit only `PLAN.md` (`(Widget-1): Committed Plan`), before widget code.
-2. Test date ordering, link validation, graph traversal, timeline visibility, local persistence and undo in Vitest. Build the example, Social canvas and inspector, then editing, traversal controls and timeline.
+2. On a fresh visit verify zero nodes and links. Create two dated events: confirm zero arrows until a typed, explained connection is added. Reload and resume; opening the example or rejecting a bad import must not damage the draft. Import a different web and check that counts, labels, layout and explanations reflect its data. Test date ordering, link validation, graph traversal, timeline visibility, local persistence and undo in Vitest as each phase lands.
 3. Verify **Sarajevo → Focus** shows three events, then **+1 step** shows six. A path from Sarajevo to Britain enters takes seven links. Titanic sinks has no path to Britain enters. Britain enters shows one trigger and one long-term condition.
 4. Check that editing a copy, moving a node and reloading preserve the draft without changing the original. Verify keyboard and phone use, reduced motion, legible labels, reset, search and undo. Test empty, disconnected, cyclic and 50-event webs.
 5. From `app/`, run `npm test` and `npm run build`. Verify both entry points, direct reloads, and zero console errors. After approval, deploy to `learnhw-max-ye.web.app`, verify the live widget and open the assignment PR (`(Widget-2): Shipped Widget`, pending confirmation).

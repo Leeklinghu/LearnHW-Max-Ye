@@ -31,6 +31,7 @@ const HtcsUnit6Day6React = lazy(() => import('./pages/HtcsUnit6Day6React.tsx'))
 // (~1 MB minified). Keep them out of the main bundle.
 const WorldGlobe = lazy(() => import('./history/WorldGlobe.tsx'))
 const LectureViewer = lazy(() => import('./history/LectureViewer.tsx'))
+const CausalWeb = lazy(() => import('./widgets/history/causal-web/index.tsx'))
 
 // Lazy: each visualizer is a self-contained interactive page. Small chunks
 // individually, but together they add a couple hundred KB to index.
@@ -125,7 +126,7 @@ function TopNav() {
 
 export default function App() {
   const { pathname } = useLocation()
-  const hideChrome = (
+  const hideChrome = pathname === '/history/causal-web' || (
     (pathname.startsWith('/code/htcs-lessons/day') || pathname.startsWith('/teaching-resources/lessons/computer-science/day'))
     && pathname.endsWith('-react')
   )
@@ -177,6 +178,7 @@ export default function App() {
         <Route path="admin" element={<StyleGuide />} />
         <Route path="mobile" element={<MobileFullscreen />} />
         <Route path="history" element={<History />} />
+        <Route path="history/causal-web" element={lazyRoute(<CausalWeb />)} />
         <Route path="history/overview" element={<Navigate to="/#subject-history" replace />} />
         <Route path="history/world" element={lazyRoute(<WorldGlobe />, <main className="page"><div className="container">Loading globe…</div></main>)} />
         <Route path="history/lecture" element={lazyRoute(<LectureViewer />, <main className="page"><div className="container">Loading globe…</div></main>)} />
