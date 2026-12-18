@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { example, linkKey, type Connection, type Web } from './model'
-import { arrowPath, graphLayout } from './layout'
+import { arrowPath, graphLayout, keepInside, placeNodes, reflow } from './layout'
 
 function expectSeparateAndInside(web: Web, compact: boolean) {
   const { nodes, width, height } = graphLayout(web, compact)
@@ -106,5 +106,46 @@ describe('automatic layout for student webs', () => {
     const { width, nodes } = graphLayout(webs['one event'], false)
     expect(width).toBeGreaterThanOrEqual(900)
     expect(nodes.a.r).toBe(28)
+  })
+
+  describe('Reflow', () => {
+    for (const [name, web] of Object.entries({ ...webs, 'the example': example })) {
+      for (const compact of [false, true]) {
+        it(`spreads ${name} without overlaps and stays inside (${compact ? 'portrait' : 'landscape'})`, () => {
+          const layout = graphLayout(web, compact)
+          const positions = reflow(layout, web.links)
+          expect(Object.keys(positions).sort()).toEqual(web.events.map(event => event.id).sort())
+          const { nodes } = placeNodes(layout, positions)
+          for (const a of Object.values(nodes)) {
+            expect(Math.min(a.x, layout.width - a.x, a.y, layout.height - a.y), a.id).toBeGreaterThan(a.r)
+            for (const b of Object.values(nodes)) {
+              if (a.id < b.id) expect(Math.hypot(a.x - b.x, a.y - b.y), `${a.id} / ${b.id}`).toBeGreaterThan(a.r + b.r + 20)
+            }
+          }
+        })
+      }
+    }
+
+    it('is repeatable and never touches the web itself', () => {
+      const before = JSON.stringify(example)
+      const layout = graphLayout(example, false)
+      expect(reflow(layout, example.links)).toEqual(reflow(layout, example.links))
+      expect(JSON.stringify(example)).toBe(before)
+    })
+
+    it('moves only the events that were placed by hand', () => {
+      const layout = graphLayout(example, false)
+      const placed = placeNodes(layout, { titanic: [500, 250], gone: [1, 1] })
+      expect(placed.nodes.titanic).toMatchObject({ x: 500, y: 250, r: layout.nodes.titanic.r })
+      expect(placed.nodes.britain).toBe(layout.nodes.britain)
+      expect(placed.nodes).not.toHaveProperty('gone')
+    })
+
+    it('keeps a dragged event and its caption on the board', () => {
+      const layout = graphLayout(example, false)
+      const { r } = layout.nodes.titanic
+      expect(keepInside(layout, 'titanic', -500, 99999)).toEqual([r + 16, layout.height - r - 36])
+      expect(keepInside(layout, 'titanic', 400.04, 300)).toEqual([400, 300])
+    })
   })
 })

@@ -1,3 +1,4 @@
+import type { Orientation, Positions, SavedPositions } from './layout'
 import type { Web } from './model'
 import { validateWeb } from './validate'
 
@@ -5,7 +6,8 @@ export const DRAFT_KEY = 'learnhw.causal-web.draft'
 const VERSION = 1
 const FAILED = 'Couldn’t save in this browser. Your changes will be lost when you leave this page.'
 
-export interface Draft { web: Web; selected: string }
+// Positions are optional and only record events the student moved or reflowed.
+export interface Draft { web: Web; selected: string; positions?: SavedPositions }
 
 export function browserStorage(): Storage | undefined {
   try {
@@ -25,16 +27,33 @@ export function loadDraft(storage: Pick<Storage, 'getItem'> | undefined): Draft 
     const { web } = validateWeb(data.web)
     if (!web) return null
     const selected = web.events.some(event => event.id === data.selected) ? data.selected : web.events[0].id
-    return { web, selected }
+    const positions = readPositions(data.positions, new Set(web.events.map(event => event.id)))
+    return positions ? { web, selected, positions } : { web, selected }
   } catch {
     return null
   }
 }
 
-export function saveDraft(storage: Pick<Storage, 'setItem'> | undefined, { web, selected }: Draft): string | null {
+// Keep only finite coordinates for events that still exist; drop anything else.
+function readPositions(raw: unknown, ids: Set<string>): SavedPositions | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const result: SavedPositions = {}
+  for (const orientation of ['landscape', 'portrait'] as Orientation[]) {
+    const entries = (raw as Record<string, unknown>)[orientation]
+    if (typeof entries !== 'object' || entries === null) continue
+    const kept: Positions = {}
+    for (const [id, at] of Object.entries(entries)) {
+      if (ids.has(id) && Array.isArray(at) && at.length === 2 && at.every(Number.isFinite)) kept[id] = [at[0], at[1]]
+    }
+    if (Object.keys(kept).length) result[orientation] = kept
+  }
+  return Object.keys(result).length ? result : undefined
+}
+
+export function saveDraft(storage: Pick<Storage, 'setItem'> | undefined, { web, selected, positions }: Draft): string | null {
   if (!storage) return FAILED
   try {
-    storage.setItem(DRAFT_KEY, JSON.stringify({ version: VERSION, savedAt: new Date().toISOString(), selected, web }))
+    storage.setItem(DRAFT_KEY, JSON.stringify({ version: VERSION, savedAt: new Date().toISOString(), selected, web, positions }))
     return null
   } catch {
     return FAILED

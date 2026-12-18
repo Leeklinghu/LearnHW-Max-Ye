@@ -35,7 +35,7 @@ cd .. && firebase deploy --only hosting
 - `package.json` 里**还没有 `firebase` 前端 SDK**；装它需要用户同意。
 - Firebase 的 Google 登录和 Firestore **还没开启**，用户说先不做（开启前要征得同意）。
 - 用户不希望未经同意就新建文件、安装依赖或改设置；只读检查可以直接做。
-- 作业要求：`PLAN.md` 必须在任何小工具代码之前提交；所有小工具代码在分支上，不进 `main`；控制台零报错；刷新后保留进度；手机可用；首页有按钮进入；最后开 pull request。
+- 作业要求：`PLAN.md` 必须在任何小工具代码之前提交；控制台零报错；刷新后保留进度；手机可用；首页有按钮进入；最后开 pull request。小工具代码可以直接合入 `main`（用户决定，不再按“只在分支”执行）。
 
 ## 样式规范（来自 /admin，原 learnhw-dev 技能）
 只在本项目使用：这里按 HW 品牌规范来，**不要**套用户个人网页审美档案（那是给他自己的网站的），除非他另外说。`app/src/admin/StyleGuide.tsx` 是最新标准，与下面不符时以它为准。
@@ -72,9 +72,11 @@ cd .. && firebase deploy --only hosting
 
 `causal-web` 首个提交 `20e7287`（`(Widget-1): Committed Plan`）仅含 [PLAN.md](PLAN.md)。方案、原型和项目说明已合入个人 `main`，空白预览仅留本地。小工具在功能分支开发，PR 目标和截止日期待确认。后续提交一并包含 `context.md` 相关更新，不记录个人登录邮箱。
 
-- 阶段 1（可视化 + 初始输入）：`Phase-1-Visualization` 从 `main` 分出。`/history/causal-web` 懒加载 `app/src/widgets/history/causal-web/`，独立页头。**首次打开是空白画布**，三个入口：新建（首个事件 → Add event / Connect，连线必须选类型并写解释）、加载一战示例（只读，默认选中 Britain enters）、导入 JSON（粘贴或选文件，整体校验，失败不动草稿）。学生草稿只有一份，存 `localStorage` 键 `learnhw.causal-web.draft`（version 1），刷新直接回到草稿；新建/导入会替换草稿，界面会先提示。
+- 阶段 1（可视化 + 初始输入）：在 `Phase-1-Visualization` 开发（`c736f26`），squash 合入 `main` 为 `e1219c2` 并已推送。`/history/causal-web` 懒加载 `app/src/widgets/history/causal-web/`，独立页头。**首次打开是空白画布**，三个入口：新建（首个事件 → Add event / Connect，连线必须选类型并写解释）、加载一战示例（只读，默认选中 Britain enters）、导入 JSON（粘贴或选文件，整体校验，失败不动草稿）。学生草稿只有一份，存 `localStorage` 键 `learnhw.causal-web.draft`（version 1），刷新直接回到草稿；新建/导入会替换草稿，界面会先提示。
 - 文件：`model.ts`（类型 + 示例与手调坐标 preset）、`validate.ts`（日期、事件、连线、导入校验）、`draft.ts`（读写草稿）、`layout.ts`（示例用 preset；学生网按因果层级自动排布，无连线事件单独放最后）、`graph.tsx`（SVG，无图片时显示首字母）、`forms.tsx`（原生 `<dialog>` 表单）、`start.tsx`、`workspace.tsx`、`sample.ts`（导入示例：美国革命，Boston Massacre 故意不连）、`index.tsx`。局部测试：在 `app/` 下运行 `npm test -- src/widgets/history/causal-web`。
-- 后续阶段：2 图探索（搜索、Focus、Trace、Path、视图控制）；3 时间轴；4 完整编辑（改/删、撤销、批量输入、多份网、示例副本）；5 首页与历史页入口、验收及获批后交付。
+- 阶段 2（图探索）：在 `Phase-2-Exploration` 开发，已提交并推送到 `origin/Phase-2-Exploration`，部署到 learnhw-max-ye.web.app 供检查；用户确认后再合入 `main`。根目录 `Causal-Web-Graph-Studio.html` 的删除和 `preview/` 按用户决定不提交。纯逻辑在 `explore.ts`（BFS 距离、Focus 邻域、Trace 分层、Path 最短有向路径、搜索、`viewOf` 算出可见/高亮集合）和 `camera.ts`（相机 = SVG viewBox，平移/缩放/Fit 只改视野，不动位置）；`layout.ts` 加了 `reflow`、`placeNodes`、`keepInside`。UI：工具栏搜索框（实时结果 + 画布高亮）、Path 按钮；画布上方黄色提示条显示当前模式（Focus/+1 step/Trace/Path/筛选/Move）；底部图例即类型筛选（再点一次恢复全部）+ Reflow、缩放、百分比（按实际像素算）、Fit、Reset layout；右栏顶部 Focus / Trace causes / Trace effects / Path from here / Move，Trace 和 Path 的每一步带解释。拖动节点（邻居短暂跟随后回弹）、拖空白平移、滚轮/双指缩放；无障碍替代：Move 后点空白处、Shift+方向键。
+- 位置存草稿 `positions.{landscape|portrait}`，只记被移动的事件；示例的移动只存在本次访问内存里。手势逻辑里相机和拖动终点用 ref 保存，避免连续事件在同一帧内丢失（曾出现过）。窄屏 `.cw-graph` 用 `touch-action: pan-y`，保证手指能滚动页面。
+- 后续阶段：3 时间轴；4 完整编辑（改/删、撤销、批量输入、多份网、示例副本）；5 首页与历史页入口、验收及获批后交付。
 
 - 选定原型 `Causal-Web-Graph-Studio.html` 的 **Social** 视图：圆形黑白图像节点、曲线箭头、底部时间轴、可展开详情。其他四种视觉模式为选做。
 - 五视图原型（含一战示例）单独发布在 https://learnhw-max-ye-graph-studio.web.app/ 。更新时仅将该 HTML 作为 `index.html`，用独立 Hosting 配置指定 `site: learnhw-max-ye-graph-studio`，项目仍为 `learnhw-max-ye`。不要覆盖 LearnHW 主站。访客草稿仅保存在各自浏览器中。
