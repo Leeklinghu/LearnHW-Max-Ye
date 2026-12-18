@@ -126,3 +126,15 @@ describe('JSON import', () => {
     expect(parseWeb(JSON.stringify(plain)).errors).toBeUndefined()
   })
 })
+
+describe('editing a link', () => {
+  const web = {
+    title: 'T',
+    events: [{ id: 'a', title: 'A', date: '1900' }, { id: 'b', title: 'B', date: '1901' }, { id: 'c', title: 'C', date: '1902' }],
+    links: [{ from: 'a', to: 'b', type: 'direct' as const, reason: 'R' }, { from: 'b', to: 'c', type: 'direct' as const, reason: 'R' }],
+  }
+  it('is not a duplicate of itself, but still can’t take over another pair', () => {
+    expect(checkLink(web, { from: 'a', to: 'b', type: 'trigger', reason: 'New reason', source: '' }, 'a>b')).toEqual({})
+    expect(checkLink(web, { from: 'b', to: 'c', type: 'trigger', reason: 'New reason', source: '' }, 'a>b').form).toMatch(/already/)
+  })
+})

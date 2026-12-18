@@ -50,7 +50,8 @@ interface GraphProps {
   selected: string
   connection: string | null
   destination?: string
-  picking: boolean // choosing a Path destination
+  picking: boolean // choosing a Path destination or the effect for Connect
+  pickLabel?: string // spoken before an event's name while picking
   placing: boolean // tap-to-move: the next empty spot receives the selected event
   onSelect: (id: string, link?: string) => void
   onCamera: (camera: Camera) => void
@@ -62,7 +63,7 @@ interface GraphProps {
    Dragging an event reports one new position when the drag ends; its
    neighbors lean toward it while dragging and settle back afterward. */
 export function Graph(props: GraphProps) {
-  const { web, layout, compact, reduced, camera, view, selected, connection, destination, picking, placing, onSelect } = props
+  const { web, layout, compact, reduced, camera, view, selected, connection, destination, picking, pickLabel = 'Path to ', placing, onSelect } = props
   const svg = useRef<SVGSVGElement>(null)
   const latest = useRef(props)
   // The newest camera, including ones emitted but not yet rendered, so fast
@@ -316,11 +317,11 @@ export function Graph(props: GraphProps) {
         const ring = current ? ink : goal ? 'var(--hw-gold)' : 'var(--hw-border)'
         return (
           <g key={id} data-id={id} transform={`translate(${x} ${y})`} className="cw-node" role="button" tabIndex={0}
-            aria-label={`${picking ? 'Path to ' : ''}${event.title}, ${formatRange(event.date, event.end)}, ${count} ${count === 1 ? 'link' : 'links'}`}
+            aria-label={`${picking ? pickLabel : ''}${event.title}, ${formatRange(event.date, event.end)}, ${count} ${count === 1 ? 'link' : 'links'}`}
             aria-pressed={current} opacity={faded && strong ? 0.32 : 1}
             onClick={pick} onKeyDown={key => { if (!nudge(key, id)) activate(key, pick) }}
             onPointerEnter={e => { if (e.pointerType === 'mouse' && !gesture.current) setHover(id) }} onPointerLeave={() => setHover(null)}>
-            <title>{event.title} · {formatRange(event.date, event.end)}</title>
+            <title>{`${event.title} · ${formatRange(event.date, event.end)}`}</title>
             <circle className="cw-ring" r={r + 4} fill="white" stroke={ring} strokeWidth={current || goal ? 4 : 1.5} />
             {event.image ? (
               <>

@@ -12,6 +12,13 @@ import belgium from './images/belgium.jpg'
 import britain from './images/britain.jpg'
 import france from './images/france.jpg'
 
+// Built-in pictures by name. A saved copy of the example stores the name, not
+// the file address, which changes whenever the site is rebuilt.
+export const pictures: Record<string, string> = {
+  alliances, armsRace, titanic, sarajevo, backing, ultimatum, reply, serbia, mobilization, russia, belgium, britain, france,
+}
+export const pictureName = (url: string) => Object.keys(pictures).find(name => pictures[name] === url)
+
 
 export type Relationship = 'direct' | 'trigger' | 'condition'
 export const relationships: Relationship[] = ['direct', 'trigger', 'condition']

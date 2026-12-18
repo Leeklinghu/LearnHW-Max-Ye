@@ -1,16 +1,29 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import { IconSearch } from '../../../components/icons'
 import { ZOOM, fitCamera, homeCamera, revealCamera, zoomCamera, zoomOf, type Camera } from './camera'
+import { addEffect, removeEvent, removeLink, replaceLink, updateEvent } from './edit'
 import { maxSteps, neighborhood, searchEvents, shortestPath, traceLayers, viewOf, type Exploration } from './explore'
-import { LinkDialog, EventDialog } from './forms'
+import { BatchDialog, ConfirmDialog, EffectDialog, EventDialog, LinkDialog, RenameDialog, Warnings } from './forms'
 import { Graph, LineKey } from './graph'
 import { graphLayout, orientationOf, placeNodes, reflow, type SavedPositions } from './layout'
-import { connectionsOf, initialsOf, labelOf, linkKey, relationships, type Connection, type Relationship, type Web } from './model'
+import { connectionsOf, initialsOf, labelOf, linkKey, relationships, type Connection, type CwEvent, type Relationship, type Web } from './model'
 import { TimelineDialog, TimelinePlayer } from './player'
+import { linkWarnings } from './reasoning'
 import { chronology, lastStep, moveTie, revealed, stepFor, stepOf, throughAt } from './timeline'
-import { LIMITS, formatRange, makeEvent, shortDate, type EventInput } from './validate'
+import { LIMITS, formatRange, linkInputOf, makeEvent, shortDate, type EventInput } from './validate'
 
 type Side = 'All' | 'Causes' | 'Effects'
+type Dialog =
+  | { kind: 'event' | 'batch' | 'effect' | 'editEvent' | 'deleteEvent' | 'rename' | 'order' }
+  | { kind: 'link'; from: string; to?: string }
+  | { kind: 'editLink' | 'deleteLink'; key: string }
+
+export interface UndoControls {
+  undo?: string // what Undo would reverse, e.g. delete “Sarajevo”
+  redo?: string
+  onUndo: () => void
+  onRedo: () => void
+}
 
 const typeNames: Record<Relationship, string> = { direct: 'direct cause', trigger: 'trigger', condition: 'long-term condition' }
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -34,24 +47,29 @@ interface WorkspaceProps {
   kind: 'example' | 'draft'
   selected: string
   onSelect: (id: string) => void
-  // Present only for an editable draft.
-  onChange?: (web: Web, selected: string) => void
+  // Present when the web can be edited; each change names itself for Undo.
+  // On the example, the first change makes the student's own copy.
+  onChange?: (web: Web, selected: string, label: string) => void
   saveError?: string | null
   // Events the student moved, per orientation. Never changes dates or links.
   positions?: SavedPositions
-  onPositions?: (positions: SavedPositions) => void
+  onPositions?: (positions: SavedPositions, label: string) => void
+  history?: UndoControls
+  intro?: string // a first message, such as “this is your own copy”
 }
 
-export function Workspace({ web, kind, selected, onSelect, onChange, saveError, positions, onPositions }: WorkspaceProps) {
+export function Workspace({ web, kind, selected, onSelect, onChange, saveError, positions, onPositions, history, intro }: WorkspaceProps) {
   const [connection, setConnection] = useState<string | null>(null)
   const [side, setSide] = useState<Side>('All')
   const [expanded, setExpanded] = useState(false)
-  const [dialog, setDialog] = useState<'event' | 'link' | 'order' | null>(null)
+  const [dialog, setDialog] = useState<Dialog | null>(null)
   const [mode, setMode] = useState<Exploration>({ kind: 'none' })
   const [filter, setFilter] = useState<Relationship | null>(null)
   const [query, setQuery] = useState('')
   const [placing, setPlacing] = useState(false)
-  const [message, setMessage] = useState<string | null>(null)
+  // Connect by pointing: the selected event is the cause; the next one picked is the effect.
+  const [linking, setLinking] = useState(false)
+  const [message, setMessage] = useState<string | null>(intro ?? null)
   const [cam, setCam] = useState<{ key: string; camera: Camera } | null>(null)
   const [boardWidth, setBoardWidth] = useState<number | null>(null)
   // Timeline: the newest event on the board (null = All dates), and whether it is playing.
@@ -129,6 +147,24 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
     sheet.scrollTop = row ? row.offsetTop : 0
   }, [connection, expanded, selected])
 
+  // Ctrl/⌘ + Z undoes and Ctrl/⌘ + Shift + Z (or Ctrl + Y) redoes, except while typing or in a dialog.
+  const shortcut = useRef<(key: globalThis.KeyboardEvent) => void>(() => {})
+  useEffect(() => {
+    shortcut.current = key => {
+      if (!history || dialog || key.altKey || !(key.metaKey || key.ctrlKey)) return
+      const target = key.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      const letter = key.key.toLowerCase()
+      if (letter === 'z' && !key.shiftKey) { key.preventDefault(); undo() }
+      else if ((letter === 'z' && key.shiftKey) || (letter === 'y' && key.ctrlKey)) { key.preventDefault(); redo() }
+    }
+  })
+  useEffect(() => {
+    const listen = (key: globalThis.KeyboardEvent) => shortcut.current(key)
+    window.addEventListener('keydown', listen)
+    return () => window.removeEventListener('keydown', listen)
+  }, [])
+
   function fitTo(ids: Iterable<string>, max = 1) {
     // Captions run up to about 16 (phone) or 22 (wide) characters.
     setCamera(fitCamera([...ids].map(id => layout.nodes[id]).filter(Boolean), area, max, compact ? 66 : 100))
@@ -136,6 +172,13 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
 
   function select(id: string, link?: string) {
     setMessage(null)
+    if (linking) {
+      if (link) return
+      if (id === event.id) return setMessage('Pick a different event as the effect.')
+      setLinking(false)
+      setDialog({ kind: 'link', from: event.id, to: id })
+      return
+    }
     if (mode.kind === 'picking') {
       if (!link) choosePath(id)
       return
@@ -191,6 +234,7 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
     setMessage(null)
     setPlaying(false)
     setPlacing(false)
+    setLinking(false)
     setMode(mode.kind === 'picking' ? { kind: 'none' } : { kind: 'picking' })
   }
 
@@ -235,27 +279,28 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
   function stop() {
     setMode({ kind: 'none' })
     setPlacing(false)
+    setLinking(false)
     setMessage(null)
   }
 
-  function savePositions(next: SavedPositions) {
-    onPositions?.(next)
+  function savePositions(next: SavedPositions, label: string) {
+    onPositions?.(next, label)
   }
 
   function move(id: string, at: [number, number]) {
-    savePositions({ ...positions, [orientation]: { ...positions?.[orientation], [id]: at } })
+    savePositions({ ...positions, [orientation]: { ...positions?.[orientation], [id]: at } }, `move “${name(id)}”`)
     setPlacing(false)
   }
 
   function reflowNow() {
-    savePositions({ ...positions, [orientation]: reflow(layout, web.links) })
+    savePositions({ ...positions, [orientation]: reflow(layout, web.links) }, 'Reflow')
     setCamera(homeCamera(area))
   }
 
   function resetLayout() {
     const next = { ...positions }
     delete next[orientation]
-    savePositions(next)
+    savePositions(next, 'Reset layout')
     setCamera(homeCamera(area))
   }
 
@@ -273,30 +318,115 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
     if (key.key === 'Enter' && matches?.length) chooseResult(matches[0].id)
   }
 
+  /* ---------- Editing ----------
+     Every change goes through `change`, which names it for Undo and clears
+     any exploration that might point at something that no longer exists. */
+
+  function change(next: Web, nextSelected: string, label: string, options: { showAll?: boolean } = {}) {
+    setMode({ kind: 'none' })
+    setPlaying(false)
+    setPlacing(false)
+    setLinking(false)
+    setDialog(null)
+    // Show every date so whatever was just added is on the board.
+    if (options.showAll) setThrough(null)
+    onChange!(next, nextSelected, label)
+  }
+
   function addEvent(input: EventInput) {
     const added = makeEvent(input, web.events)
-    // Show every date so the new event is on the board.
-    setThrough(null)
-    setPlaying(false)
-    onChange!({ ...web, events: [...web.events, added] }, added.id)
-    setDialog(null)
+    change({ ...web, events: [...web.events, added] }, added.id, `add “${labelOf(added)}”`, { showAll: true })
     setConnection(null)
   }
 
+  function addMany(events: CwEvent[]) {
+    change({ ...web, events: [...web.events, ...events] }, events[0].id, `add ${plural(events.length, 'event')}`, { showAll: true })
+    setConnection(null)
+    setMessage(`Added ${plural(events.length, 'event')}. None of them has an arrow until you explain one.`)
+  }
+
+  function saveEvent(input: EventInput) {
+    change(updateEvent(web, event.id, input), event.id, `edit “${labelOf(event)}”`)
+  }
+
+  function deleteEvent() {
+    const index = web.events.findIndex(item => item.id === event.id)
+    const { web: next, links } = removeEvent(web, event.id)
+    const neighbor = next.events[Math.min(index, next.events.length - 1)]
+    change(next, neighbor.id, `delete “${labelOf(event)}”`)
+    setConnection(null)
+    setMessage(`Deleted “${labelOf(event)}”${links ? ` and ${plural(links, 'link')}` : ''}. Undo brings ${links ? 'them' : 'it'} back.`)
+  }
+
   function addLink(link: Connection) {
-    setThrough(null)
-    setPlaying(false)
-    onChange!({ ...web, links: [...web.links, link] }, link.to)
-    setDialog(null)
+    change({ ...web, links: [...web.links, link] }, link.to, `connect ${name(link.from)} → ${name(link.to)}`, { showAll: true })
     setConnection(linkKey(link))
     setSide('All')
     setExpanded(true)
   }
 
+  function saveLink(key: string, link: Connection) {
+    const keep = link.from === event.id || link.to === event.id ? event.id : link.to
+    change(replaceLink(web, key, link), keep, `edit link ${name(link.from)} → ${name(link.to)}`, { showAll: true })
+    setConnection(linkKey(link))
+    setSide('All')
+    setExpanded(true)
+  }
+
+  function deleteLink(key: string) {
+    const link = web.links.find(item => linkKey(item) === key)!
+    change(removeLink(web, key), event.id, `delete link ${name(link.from)} → ${name(link.to)}`)
+    setConnection(null)
+    setMessage(`Deleted the link ${name(link.from)} → ${name(link.to)}. Both events stay.`)
+  }
+
+  function addEffectNow(input: EventInput, link: Omit<Connection, 'from' | 'to'>) {
+    const { web: next, id } = addEffect(web, event.id, input, link)
+    change(next, id, `add effect “${input.title.trim()}”`, { showAll: true })
+    setConnection(linkKey({ from: event.id, to: id }))
+    setSide('All')
+    setExpanded(true)
+  }
+
+  function rename(title: string) {
+    change({ ...web, title }, event.id, 'rename the web')
+  }
+
   function moveInOrder(id: string, direction: -1 | 1) {
     const next = moveTie(web, id, direction)
-    if (next) onChange!(next, event.id)
+    if (next) onChange!(next, event.id, 'reorder events with the same date')
   }
+
+  function startLinking() {
+    setPlaying(false)
+    setPlacing(false)
+    if (mode.kind === 'picking') setMode({ kind: 'none' })
+    setMessage(null)
+    setLinking(!linking)
+  }
+
+  function undo() {
+    if (!history?.undo) return
+    const label = history.undo
+    stop()
+    setPlaying(false)
+    setConnection(null)
+    history.onUndo()
+    setMessage(`Undid: ${label}.`)
+  }
+
+  function redo() {
+    if (!history?.redo) return
+    const label = history.redo
+    stop()
+    setPlaying(false)
+    setConnection(null)
+    history.onRedo()
+    setMessage(`Redid: ${label}.`)
+  }
+
+  const close = () => setDialog(null)
+  const dialogLink = dialog && 'key' in dialog ? web.links.find(link => linkKey(link) === dialog.key) : undefined
 
   const hiddenEvents = web.events.length - view.visible.size
   const hiddenLinks = web.links.length - view.visibleLinks.size
@@ -304,7 +434,17 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
 
   // One line describing what the board is showing right now.
   let notice: { text: string; actions: ReactNode } | null = null
-  if (placing) {
+  if (linking) {
+    notice = {
+      text: `Connect from ${labelOf(event)}: pick the effect on the board.`,
+      actions: (
+        <>
+          <button className="btn btn--outline btn--sm" onClick={() => { setLinking(false); setDialog({ kind: 'link', from: event.id }) }}>Use a form</button>
+          <button className="btn btn--outline btn--sm" onClick={stop}>Cancel</button>
+        </>
+      ),
+    }
+  } else if (placing) {
     notice = { text: `Tap an empty spot on the board to move ${labelOf(event)} there.`, actions: <button className="btn btn--outline btn--sm" onClick={() => setPlacing(false)}>Cancel</button> }
   } else if (mode.kind === 'picking') {
     notice = { text: `Path from ${labelOf(event)}: pick a destination event.`, actions: <button className="btn btn--outline btn--sm" onClick={stop}>Cancel</button> }
@@ -336,7 +476,7 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
   }
 
   return (
-    <div className="cw-workspace" onKeyDown={key => { if (key.key === 'Escape' && (placing || mode.kind === 'picking')) stop() }}>
+    <div className="cw-workspace" onKeyDown={key => { if (key.key === 'Escape' && (placing || linking || mode.kind === 'picking')) stop() }}>
       <section className="cw-canvas" aria-label="Social view">
         <div className="cw-toolbar">
           <div>
@@ -349,6 +489,8 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
                 {hiddenLinks ? `${view.visibleLinks.size} of ${web.links.length} links` : plural(web.links.length, 'link')}
               </span>
               {kind === 'draft' && !saveError && <span className="cw-saved">Saved in this browser</span>}
+              {kind === 'example' && onChange && <span>Editing makes your own copy</span>}
+              {onChange && <button className="btn btn--ghost btn--sm cw-rename" onClick={() => setDialog({ kind: 'rename' })}>Rename</button>}
             </div>
           </div>
           <div className="cw-tools">
@@ -370,13 +512,21 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
               )}
               <span className="sr-only" aria-live="polite">{matches ? plural(matches.length, 'match') : ''}</span>
             </div>
+            {history && (
+              <span className="cw-undo" role="group" aria-label="Undo and redo">
+                <button className="btn btn--outline" onClick={undo} disabled={!history.undo}
+                  aria-label={history.undo ? `Undo ${history.undo}` : 'Undo'} title={history.undo ? `Undo ${history.undo} (Ctrl or ⌘ + Z)` : 'Nothing to undo'}>Undo</button>
+                <button className="btn btn--outline" onClick={redo} disabled={!history.redo}
+                  aria-label={history.redo ? `Redo ${history.redo}` : 'Redo'} title={history.redo ? `Redo ${history.redo}` : 'Nothing to redo'}>Redo</button>
+              </span>
+            )}
             <button className={`btn btn--outline${mode.kind === 'picking' || mode.kind === 'path' ? ' is-on' : ''}`} onClick={startPath}
               aria-pressed={mode.kind === 'picking' || mode.kind === 'path'} disabled={!canConnect}>Path</button>
             {onChange && (
               <>
-                <button className="btn btn--outline" onClick={() => setDialog('link')} disabled={!canConnect}
-                  title={canConnect ? undefined : 'Add a second event first.'}>Connect</button>
-                <button className="btn" onClick={() => setDialog('event')} disabled={full}
+                <button className={`btn btn--outline${linking ? ' is-on' : ''}`} onClick={startLinking} disabled={!canConnect} aria-pressed={linking}
+                  title={canConnect ? 'Select the cause, choose Connect, then pick the effect.' : 'Add a second event first.'}>Connect</button>
+                <button className="btn" onClick={() => setDialog({ kind: 'event' })} disabled={full}
                   title={full ? `A web can have up to ${LIMITS.events} events.` : undefined}>+ Add event</button>
               </>
             )}
@@ -403,7 +553,7 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
         </div>
         <div className="cw-board">
           <Graph web={web} layout={layout} compact={compact} reduced={reduced} camera={camera} view={view} selected={event.id}
-            connection={connection} destination={destination} picking={mode.kind === 'picking'} placing={placing}
+            connection={connection} destination={destination} picking={mode.kind === 'picking' || linking} pickLabel={linking ? 'Connect to ' : 'Path to '} placing={placing}
             onSelect={select} onCamera={setCamera} onMove={move} onResize={setBoardWidth} />
         </div>
         <div className="cw-bottom">
@@ -432,7 +582,7 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
           </div>
         </div>
         <TimelinePlayer time={time} step={step} last={last} playing={playing} onPlay={togglePlay} onSeek={seek}
-          onList={() => { setPlaying(false); setDialog('order') }} onPick={id => select(id)} />
+          onList={() => { setPlaying(false); setDialog({ kind: 'order' }) }} onPick={id => select(id)} />
         {shown ? (
           <p className="cw-question">
             <strong>{`As of ${shortDate(time.dated[step].date)}: what was already in place?`}</strong>
@@ -444,7 +594,7 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
           <p className="cw-question">
             <strong>No arrows yet.</strong>
             {canConnect
-              ? 'Choose Connect, pick a cause and an effect, and explain how one changed what someone wanted, could do, or chose. Dates alone don’t make a link.'
+              ? 'Select a cause, choose Connect and pick the effect. Then explain how one changed what someone wanted, could do, or chose. Dates alone don’t make a link.'
               : 'Add another event. Then use Connect to explain how one led to the other.'}
           </p>
         ) : (
@@ -467,7 +617,7 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
             aria-pressed={mode.kind === 'picking' || mode.kind === 'path'} onClick={startPath} disabled={!canConnect}>Path from here</button>
           {onPositions && (
             <button className={`btn btn--outline btn--sm${placing ? ' is-on' : ''}`} aria-pressed={placing}
-              onClick={() => { setPlacing(!placing); setMode(mode.kind === 'picking' ? { kind: 'none' } : mode) }}
+              onClick={() => { setPlacing(!placing); setLinking(false); setMode(mode.kind === 'picking' ? { kind: 'none' } : mode) }}
               title="Move this event without dragging: choose Move, then tap an empty spot. Shift + arrow keys also work.">Move</button>
           )}
         </div>
@@ -528,8 +678,15 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
               {event.credit && <a className="link" href={event.credit} target="_blank" rel="noreferrer">Image credit ↗</a>}
             </div>
           )}
-          {onChange && canConnect && (
-            <button className="btn btn--outline btn--block cw-link-here" onClick={() => setDialog('link')}>Connect from this event</button>
+          {onChange && (
+            <div className="cw-edit" role="group" aria-label={`Change ${labelOf(event)}`}>
+              <button className="btn btn--outline btn--sm" onClick={() => setDialog({ kind: 'editEvent' })}>Edit event</button>
+              <button className="btn btn--outline btn--sm" onClick={() => setDialog({ kind: 'effect' })} disabled={full}
+                title={full ? `A web can have up to ${LIMITS.events} events.` : 'Add a new event that this one led to, with its explanation.'}>Add effect</button>
+              <button className="btn btn--outline btn--sm" onClick={() => setDialog({ kind: 'link', from: event.id })} disabled={!canConnect}>Connect from here</button>
+              <button className="btn btn--outline btn--sm cw-danger" onClick={() => setDialog({ kind: 'deleteEvent' })} disabled={web.events.length < 2}
+                title={web.events.length < 2 ? 'A web needs at least one event. Delete the whole web from My webs instead.' : undefined}>Delete event</button>
+            </div>
           )}
           <div className="segment-group" role="group" aria-label="Relationships">
             {(['All', 'Causes', 'Effects'] as const).map(name => (
@@ -556,6 +713,15 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
                     <p>{link.reason}</p>
                     {link.source && <a className="link" href={link.source} target="_blank" rel="noreferrer">Source ↗</a>}
                     <button className="btn btn--ghost" onClick={() => select(other)}>View {name(other)} →</button>
+                    {onChange && (
+                      <>
+                        <Warnings items={linkWarnings(web, link, key)} intro="Reasoning check" />
+                        <div className="cw-reason__edit">
+                          <button className="btn btn--outline btn--sm" onClick={() => setDialog({ kind: 'editLink', key })}>Edit link</button>
+                          <button className="btn btn--outline btn--sm cw-danger" onClick={() => setDialog({ kind: 'deleteLink', key })}>Delete link</button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -566,9 +732,35 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
           )}
         </div>
       </aside>
-      {dialog === 'event' && <EventDialog onClose={() => setDialog(null)} onAdd={addEvent} />}
-      {dialog === 'link' && <LinkDialog web={web} from={event.id} onClose={() => setDialog(null)} onAdd={addLink} />}
-      {dialog === 'order' && (
+      {dialog?.kind === 'event' && (
+        <EventDialog web={web} onClose={close} onSave={addEvent} onBatch={() => setDialog({ kind: 'batch' })} />
+      )}
+      {dialog?.kind === 'editEvent' && <EventDialog web={web} editing={event} onClose={close} onSave={saveEvent} />}
+      {dialog?.kind === 'batch' && <BatchDialog web={web} onClose={close} onAdd={addMany} />}
+      {dialog?.kind === 'effect' && <EffectDialog web={web} cause={event} onClose={close} onSave={addEffectNow} />}
+      {dialog?.kind === 'link' && (
+        <LinkDialog web={web} initial={{ from: dialog.from, to: dialog.to ?? '', type: '', reason: '', source: '' }}
+          onClose={close} onSave={addLink} onEditExisting={key => setDialog({ kind: 'editLink', key })} />
+      )}
+      {dialog?.kind === 'editLink' && dialogLink && (
+        <LinkDialog key={dialog.key} web={web} initial={linkInputOf(dialogLink)} editing={dialog.key} onClose={close} onSave={link => saveLink(dialog.key, link)} />
+      )}
+      {dialog?.kind === 'deleteEvent' && (
+        <ConfirmDialog title={`Delete “${labelOf(event, 40)}”?`} confirm="Delete event" onConfirm={deleteEvent} onClose={close}>
+          <p>{allCauses.length + allEffects.length === 1
+            ? 'Its link and that explanation will be deleted too.'
+            : allCauses.length + allEffects.length
+              ? `Its ${allCauses.length + allEffects.length} links and their explanations will be deleted too.`
+              : 'It has no links.'} Undo brings everything back.</p>
+        </ConfirmDialog>
+      )}
+      {dialog?.kind === 'deleteLink' && dialogLink && (
+        <ConfirmDialog title="Delete this link?" confirm="Delete link" onConfirm={() => deleteLink(dialog.key)} onClose={close}>
+          <p><strong>{name(dialogLink.from)} → {name(dialogLink.to)}</strong> and its explanation will be deleted. Both events stay. Undo brings it back.</p>
+        </ConfirmDialog>
+      )}
+      {dialog?.kind === 'rename' && <RenameDialog title={web.title} onClose={close} onSave={rename} />}
+      {dialog?.kind === 'order' && (
         <TimelineDialog time={time} step={step} last={last} onSeek={seek} onPick={id => select(id)}
           onMove={onChange ? moveInOrder : undefined} onClose={() => setDialog(null)} />
       )}

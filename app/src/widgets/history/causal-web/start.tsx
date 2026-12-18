@@ -1,7 +1,7 @@
 import { useId, useState, type ChangeEvent, type FormEvent } from 'react'
 import { IconGraph, IconInbox, IconSearch } from '../../../components/icons'
-import type { Draft } from './draft'
-import { EventFields } from './forms'
+import { ConfirmDialog, EventFields, RenameDialog } from './forms'
+import type { SavedWeb } from './library'
 import type { Web } from './model'
 import { SAMPLE_JSON } from './sample'
 import { LIMITS, checkEvent, emptyEvent, parseWeb, type EventErrors, type EventInput } from './validate'
@@ -24,23 +24,21 @@ const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 type Step = 'choose' | 'create' | 'import'
 
 interface StartProps {
-  draft: Draft | null
-  onResume: () => void
+  webs: SavedWeb[]
+  current: string | null
+  saveError?: string | null
+  onOpen: (id: string) => void
   onCreate: (title: string, first: EventInput) => void
   onExample: () => void
   onImport: (web: Web) => void
+  onRename: (id: string, title: string) => void
+  onDuplicate: (id: string) => void
+  onDelete: (id: string) => void
 }
 
-function Replaces({ draft }: { draft: Draft | null }) {
-  if (!draft) return null
-  return (
-    <div className="alert alert--warning" role="note">
-      This replaces your saved draft “{draft.web.title}” ({count(draft.web.events.length, 'event')}). Load the example instead if you want to keep it.
-    </div>
-  )
-}
+const ADDED = 'It’s added to My webs; your other webs stay as they are.'
 
-function CreateForm({ draft, onBack, onCreate }: { draft: Draft | null; onBack: () => void; onCreate: StartProps['onCreate'] }) {
+function CreateForm({ onBack, onCreate }: { onBack: () => void; onCreate: StartProps['onCreate'] }) {
   const id = useId()
   const [title, setTitle] = useState('')
   const [first, setFirst] = useState(emptyEvent)
@@ -60,16 +58,16 @@ function CreateForm({ draft, onBack, onCreate }: { draft: Draft | null; onBack: 
       </div>
       <h3 className="h6 eyebrow">First event</h3>
       <EventFields value={first} errors={errors} onChange={setFirst} />
-      <Replaces draft={draft} />
+      <p className="helper-text">{ADDED}</p>
       <div className="cw-actions">
         <button type="button" className="btn btn--outline" onClick={onBack}>Back</button>
-        <button className="btn">{draft ? 'Replace draft and create' : 'Create web'}</button>
+        <button className="btn">Create web</button>
       </div>
     </form>
   )
 }
 
-function ImportForm({ draft, onBack, onImport }: { draft: Draft | null; onBack: () => void; onImport: StartProps['onImport'] }) {
+function ImportForm({ onBack, onImport }: { onBack: () => void; onImport: StartProps['onImport'] }) {
   const id = useId()
   const [json, setJson] = useState('')
   const [errors, setErrors] = useState<string[]>([])
@@ -91,7 +89,7 @@ function ImportForm({ draft, onBack, onImport }: { draft: Draft | null; onBack: 
   return (
     <form className="form stack-sm cw-start__form" onSubmit={submit} noValidate>
       <h2 className="h4">Import data</h2>
-      <p className="muted">Load a web saved as JSON. It stays in this browser; nothing is uploaded.</p>
+      <p className="muted">Load a web saved as JSON. It stays in this browser; nothing is uploaded. {ADDED}</p>
       <div className="field">
         <label className="label" htmlFor={`${id}-file`}>JSON file</label>
         <input className="input-file" id={`${id}-file`} type="file" accept=".json,application/json" onChange={readFile} />
@@ -117,34 +115,75 @@ function ImportForm({ draft, onBack, onImport }: { draft: Draft | null; onBack: 
         <pre className="code-block"><code>{FORMAT}</code></pre>
         <button type="button" className="btn btn--outline btn--sm" onClick={() => { setJson(SAMPLE_JSON); setErrors([]) }}>Paste a sample web</button>
       </details>
-      <Replaces draft={draft} />
       <div className="cw-actions">
         <button type="button" className="btn btn--outline" onClick={onBack}>Back</button>
-        <button className="btn">{draft ? 'Replace draft and import' : 'Import web'}</button>
+        <button className="btn">Import web</button>
       </div>
     </form>
   )
 }
 
-export function StartScreen({ draft, onResume, onCreate, onExample, onImport }: StartProps) {
+const edited = (iso: string) => {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? '' : ` · Edited ${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
+}
+
+// Every web saved in this browser, newest first, with rename, duplicate and delete.
+function MyWebs({ webs, current, onOpen, onRename, onDuplicate, onDelete }: Pick<StartProps, 'webs' | 'current' | 'onOpen' | 'onRename' | 'onDuplicate' | 'onDelete'>) {
+  const [renaming, setRenaming] = useState<SavedWeb | null>(null)
+  const [deleting, setDeleting] = useState<SavedWeb | null>(null)
+  const sorted = [...webs].sort((a, b) => b.updated.localeCompare(a.updated))
+  return (
+    <section className="cw-library" aria-labelledby="cw-library-title">
+      <h2 className="h6 eyebrow" id="cw-library-title">My webs · saved in this browser</h2>
+      <ul className="cw-webs">
+        {sorted.map(saved => (
+          <li key={saved.id} className={saved.id === current ? 'is-current' : undefined}>
+            <button className="cw-webs__open" onClick={() => onOpen(saved.id)}>
+              <strong>{saved.web.title}</strong>
+              <span className="muted">
+                {count(saved.web.events.length, 'event')} · {count(saved.web.links.length, 'link')}{edited(saved.updated)}
+              </span>
+            </button>
+            <span className="cw-webs__actions">
+              <button className="btn btn--ghost btn--sm" onClick={() => setRenaming(saved)} aria-label={`Rename ${saved.web.title}`}>Rename</button>
+              <button className="btn btn--ghost btn--sm" onClick={() => onDuplicate(saved.id)} aria-label={`Duplicate ${saved.web.title}`}>Duplicate</button>
+              <button className="btn btn--ghost btn--sm cw-danger" onClick={() => setDeleting(saved)} aria-label={`Delete ${saved.web.title}`}>Delete</button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {renaming && (
+        <RenameDialog title={renaming.web.title} onClose={() => setRenaming(null)}
+          onSave={title => { onRename(renaming.id, title); setRenaming(null) }} />
+      )}
+      {deleting && (
+        <ConfirmDialog title={`Delete “${deleting.web.title}”?`} confirm="Delete web" onClose={() => setDeleting(null)}
+          onConfirm={() => { onDelete(deleting.id); setDeleting(null) }}>
+          <p>This removes the web, its {count(deleting.web.events.length, 'event')} and {count(deleting.web.links.length, 'link')} from this browser. It can’t be undone.</p>
+        </ConfirmDialog>
+      )}
+    </section>
+  )
+}
+
+export function StartScreen({ webs, current, saveError, onOpen, onCreate, onExample, onImport, onRename, onDuplicate, onDelete }: StartProps) {
   const [step, setStep] = useState<Step>('choose')
   const back = () => setStep('choose')
   return (
     <section className="cw-start" aria-label="Start">
       <div className="cw-start__card panel">
-        {step === 'create' && <CreateForm draft={draft} onBack={back} onCreate={onCreate} />}
-        {step === 'import' && <ImportForm draft={draft} onBack={back} onImport={onImport} />}
+        {saveError && <div className="alert alert--warning" role="alert">{saveError}</div>}
+        {step === 'create' && <CreateForm onBack={back} onCreate={onCreate} />}
+        {step === 'import' && <ImportForm onBack={back} onImport={onImport} />}
         {step === 'choose' && (
           <>
             <h1 className="h3">Build a causal web</h1>
             <p className="lead">Did it happen first, or did it cause what came next? Add events, then draw an arrow only when you can explain the cause.</p>
-            {draft && (
-              <button className="cw-resume" onClick={onResume}>
-                <span><span className="eyebrow">Saved in this browser</span><strong>{draft.web.title}</strong>
-                  <span className="muted">{count(draft.web.events.length, 'event')} · {count(draft.web.links.length, 'link')}</span></span>
-                <span className="btn" aria-hidden="true">Resume</span>
-              </button>
+            {webs.length > 0 && (
+              <MyWebs webs={webs} current={current} onOpen={onOpen} onRename={onRename} onDuplicate={onDuplicate} onDelete={onDelete} />
             )}
+            {webs.length > 0 && <h2 className="h6 eyebrow cw-start__new">Start another</h2>}
             <div className="cw-choices">
               <button className="selectable-card" onClick={() => setStep('create')}>
                 <IconGraph size={36} className="selectable-card__icon" />
@@ -154,7 +193,7 @@ export function StartScreen({ draft, onResume, onCreate, onExample, onImport }: 
               <button className="selectable-card" onClick={onExample}>
                 <IconSearch size={36} className="selectable-card__icon" />
                 <div className="selectable-card__title">Load an example</div>
-                <div className="selectable-card__sub">Explore the road to World War I.</div>
+                <div className="selectable-card__sub">Explore the road to World War I. Editing makes your own copy.</div>
               </button>
               <button className="selectable-card" onClick={() => setStep('import')}>
                 <IconInbox size={36} className="selectable-card__icon" />

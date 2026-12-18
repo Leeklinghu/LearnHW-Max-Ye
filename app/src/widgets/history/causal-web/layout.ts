@@ -99,6 +99,22 @@ function automatic(web: Web, compact: boolean, sizes: Record<string, number>) {
   return { width, height, at }
 }
 
+// A hand-made layout with room added below for events it doesn't know about,
+// such as ones a student added to a copy of the example.
+function extend(preset: Placement, web: Web, compact: boolean, sizes: Record<string, number>): Placement {
+  const missing = web.events.filter(event => !preset.at[event.id]).map(event => event.id)
+  if (!missing.length) return preset
+  const R = Math.max(...missing.map(id => sizes[id]))
+  const gap = compact ? 132 : 180
+  const rowGap = 2 * R + (compact ? 74 : 64)
+  const rows = chunk(missing, Math.max(1, Math.floor((preset.width - 40) / gap)))
+  const at = { ...preset.at }
+  rows.forEach((row, i) => row.forEach((id, j) => {
+    at[id] = [preset.width / 2 + (j - (row.length - 1) / 2) * gap, preset.height + R + 8 + i * rowGap]
+  }))
+  return { ...preset, at, height: preset.height + rows.length * rowGap + 16 }
+}
+
 export function graphLayout(web: Web, compact: boolean): Layout {
   const sizes: Record<string, number> = {}
   const counts: Record<string, number> = {}
@@ -107,7 +123,8 @@ export function graphLayout(web: Web, compact: boolean): Layout {
     counts[id] = causes.length + effects.length
     sizes[id] = radius(counts[id], compact)
   }
-  const preset: Placement | undefined = web.preset?.[compact ? 'portrait' : 'landscape']
+  const hand = web.preset?.[compact ? 'portrait' : 'landscape']
+  const preset: Placement | undefined = hand && extend(hand, web, compact, sizes)
   const { width, height, at } = preset ?? automatic(web, compact, sizes)
   const nodes: Record<string, Portrait> = {}
   for (const { id } of web.events) {

@@ -6,8 +6,10 @@ import { viewOf } from './explore'
 import { Graph } from './graph'
 import CausalWeb from './index'
 import { graphLayout } from './layout'
+import { newSavedWeb } from './library'
 import { example, labelOf } from './model'
 import { SAMPLE_JSON } from './sample'
+import { StartScreen } from './start'
 import { parseWeb } from './validate'
 import { Workspace } from './workspace'
 
@@ -148,5 +150,74 @@ describe('the timeline player', () => {
     const web = { title: 'One', events: [{ id: 'a', title: 'A', date: '1900' }], links: [] }
     const html = renderToStaticMarkup(<Workspace web={web} kind="draft" selected="a" onSelect={noop} onChange={noop} />)
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Play timeline"/)
+  })
+})
+
+describe('editing', () => {
+  const web = {
+    title: 'Versailles',
+    events: [{ id: 'armistice', title: 'Armistice', date: '1918-11-11' }, { id: 'treaty', title: 'Treaty of Versailles', date: '1919-06-28' }],
+    links: [{ from: 'armistice', to: 'treaty', type: 'direct' as const, reason: 'The ceasefire led to a peace conference whose terms became the treaty.' }],
+  }
+  const history = { onUndo: noop, onRedo: noop }
+
+  it('offers edit, delete, Add effect and Connect for the selected event, plus Undo and Redo', () => {
+    const html = renderToStaticMarkup(<Workspace web={web} kind="draft" selected="treaty" onSelect={noop} onChange={noop} history={history} />)
+    for (const label of ['>Edit event<', '>Add effect<', '>Connect from here<', '>Delete event<', '>Rename<']) expect(html).toContain(label)
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Undo"/)
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Redo"/)
+  })
+
+  it('names what Undo and Redo would do', () => {
+    const html = renderToStaticMarkup(<Workspace web={web} kind="draft" selected="treaty" onSelect={noop} onChange={noop}
+      history={{ ...history, undo: 'delete “Armistice”', redo: 'rename the web' }} />)
+    expect(html).toContain('aria-label="Undo delete “Armistice”"')
+    expect(html).toContain('aria-label="Redo rename the web"')
+    expect(html).not.toMatch(/disabled=""[^>]*aria-label="Undo/)
+  })
+
+  it('won’t delete the last event of a web', () => {
+    const one = { title: 'One', events: [web.events[0]], links: [] }
+    const html = renderToStaticMarkup(<Workspace web={one} kind="draft" selected="armistice" onSelect={noop} onChange={noop} />)
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Delete event<\/button>/)
+  })
+
+  it('the example shows edit tools that make a copy, and no Undo of its own', () => {
+    const html = renderToStaticMarkup(<Workspace web={example} kind="example" selected="britain" onSelect={noop} onChange={noop} />)
+    expect(html).toContain('Editing makes your own copy')
+    expect(html).toContain('+ Add event')
+    expect(html).toContain('>Edit event<')
+    expect(html).not.toContain('>Undo<')
+    expect(html).not.toContain('Saved in this browser')
+  })
+
+  it('shows a first message, such as after the example was copied', () => {
+    const html = renderToStaticMarkup(<Workspace web={web} kind="draft" selected="treaty" onSelect={noop} onChange={noop} intro="This is your own copy." />)
+    expect(html).toContain('This is your own copy.')
+  })
+})
+
+describe('My webs', () => {
+  it('lists every saved web with its counts and rename, duplicate and delete', () => {
+    const a = newSavedWeb({ title: 'Versailles', events: [{ id: 'a', title: 'A', date: '1919' }], links: [] })
+    const b = newSavedWeb(example)
+    const html = renderToStaticMarkup(
+      <StartScreen webs={[a, b]} current={a.id} onOpen={noop} onCreate={noop} onExample={noop} onImport={noop}
+        onRename={noop} onDuplicate={noop} onDelete={noop} />,
+    )
+    expect(html).toContain('My webs')
+    expect(html).toContain('Versailles')
+    expect(html).toContain('1 event · 0 links')
+    expect(html).toContain('13 events · 17 links')
+    for (const action of ['Rename', 'Duplicate', 'Delete']) expect(html).toContain(`aria-label="${action} Versailles"`)
+    expect(html).toContain('Create a new web')
+  })
+
+  it('shows only the three ways in when nothing is saved', () => {
+    const html = renderToStaticMarkup(
+      <StartScreen webs={[]} current={null} onOpen={noop} onCreate={noop} onExample={noop} onImport={noop}
+        onRename={noop} onDuplicate={noop} onDelete={noop} />,
+    )
+    expect(html).not.toContain('My webs')
   })
 })

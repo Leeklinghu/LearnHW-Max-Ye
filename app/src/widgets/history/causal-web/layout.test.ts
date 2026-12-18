@@ -149,3 +149,19 @@ describe('automatic layout for student webs', () => {
     })
   })
 })
+
+describe('a copy of the example with events added', () => {
+  it('keeps the hand-made positions and adds new events below, inside the board and apart', () => {
+    const added = Array.from({ length: 7 }, (_, i) => ({ id: `new${i}`, title: `New ${i}`, date: '1915' }))
+    const web = { ...example, events: [...example.events, ...added] }
+    for (const compact of [false, true]) {
+      const before = graphLayout(example, compact)
+      const after = graphLayout(web, compact)
+      expect(after.nodes.sarajevo.x).toBe(before.nodes.sarajevo.x)
+      expect(after.nodes.sarajevo.y).toBe(before.nodes.sarajevo.y)
+      expect(after.height).toBeGreaterThan(before.height)
+      for (const { id } of added) expect(after.nodes[id].y).toBeGreaterThan(before.height)
+      expectSeparateAndInside(web, compact)
+    }
+  })
+})

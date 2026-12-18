@@ -1,4 +1,4 @@
-import { relationships, type Connection, type CwEvent, type Relationship, type Web } from './model'
+import { linkKey, relationships, type Connection, type CwEvent, type Relationship, type Web } from './model'
 
 export const LIMITS = { events: 50, title: 60, description: 300, webTitle: 80 }
 
@@ -94,11 +94,28 @@ export function dateKey(text: string): [number, number, number] | null {
   return [parts.bce ? 1 - parts.year : parts.year, parts.month ?? 0, parts.day ?? 0]
 }
 
+/* Earliest start and latest end an event could cover, or null when its date is
+   unknown. `approx` marks a “c.” date, whose edges are uncertain. */
+export function spanOf(event: { date: string; end?: string }) {
+  const start = parseParts(event.date.trim())
+  if (typeof start === 'string') return null
+  const finish = event.end ? parseParts(event.end.trim()) : start
+  if (typeof finish === 'string') return null
+  return { start: bounds(start).start, end: bounds(finish).end, approx: start.approx || finish.approx }
+}
+
+// True only when `a` ends before `b` could have started.
+export const endsBefore = (a: NonNullable<ReturnType<typeof spanOf>>, b: NonNullable<ReturnType<typeof spanOf>>) => before(a.end, b.start) < 0
+
 /* ---------- Events ---------- */
 
 export interface EventInput { title: string; date: string; end: string; description: string; source: string }
 export type EventErrors = Partial<Record<keyof EventInput, string>>
 export const emptyEvent: EventInput = { title: '', date: '', end: '', description: '', source: '' }
+
+export const inputOf = (event: CwEvent): EventInput => ({
+  title: event.title, date: event.date, end: event.end ?? '', description: event.description ?? '', source: event.source ?? '',
+})
 
 function checkSource(source: string) {
   if (!source.trim()) return undefined
@@ -155,7 +172,10 @@ export function makeEvent(input: EventInput, events: CwEvent[]): CwEvent {
 export interface LinkInput { from: string; to: string; type: Relationship | ''; reason: string; source: string }
 export type LinkErrors = Partial<Record<keyof LinkInput | 'form', string>>
 
-export function checkLink(web: Web, input: LinkInput): LinkErrors {
+export const linkInputOf = (link: Connection): LinkInput => ({ from: link.from, to: link.to, type: link.type, reason: link.reason, source: link.source ?? '' })
+
+// `editing` is the key of the link being changed, so it isn't a duplicate of itself.
+export function checkLink(web: Web, input: LinkInput, editing?: string): LinkErrors {
   const errors: LinkErrors = {}
   const ids = new Set(web.events.map(event => event.id))
   if (!input.from) errors.from = 'Choose the cause.'
@@ -167,7 +187,7 @@ export function checkLink(web: Web, input: LinkInput): LinkErrors {
   if (!input.reason.trim()) errors.reason = 'Write an explanation: how did the cause change what someone wanted, could do, or chose?'
   const source = checkSource(input.source)
   if (source) errors.source = source
-  if (!errors.from && !errors.to && web.links.some(link => link.from === input.from && link.to === input.to)) {
+  if (!errors.from && !errors.to && web.links.some(link => link.from === input.from && link.to === input.to && linkKey(link) !== editing)) {
     errors.form = 'This link already exists. Each cause → effect pair can have one explanation.'
   }
   return errors
