@@ -187,6 +187,55 @@
 .cw-reason p { font-weight: 400; }
 .cw-reason button { font-size: .92rem; margin-left: 6px; }
 
+/* Timeline player: slider steps are events, not equal stretches of time. */
+.cw-time { padding: 10px var(--cw-pad) 12px; border-top: 1px solid var(--hw-border); display: grid; gap: 8px; }
+.cw-player { display: grid; grid-template-columns: auto minmax(118px, auto) minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; }
+.cw .cw-play { width: 48px; min-height: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.cw-readout { display: grid; line-height: 1.2; }
+.cw-readout strong { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.cw-readout small { color: var(--hw-secondary-black); font-size: .85rem; }
+.cw-rail { position: relative; height: 56px; min-width: 0; }
+/* The track is drawn underneath; the native slider on top stays keyboard and screen-reader friendly. */
+.cw-track { position: absolute; left: 9px; right: 9px; top: 20px; height: 4px; border-radius: 999px; background: var(--hw-secondary-khaki-50); }
+.cw-track__fill { height: 100%; border-radius: inherit; background: var(--hw-red); }
+.cw-track i { position: absolute; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: white; border: 1.5px solid var(--hw-secondary-black-50); }
+.cw-track i.is-past { background: var(--hw-red); border-color: var(--hw-red); }
+.cw-track i.is-now { background: var(--hw-gold); border-color: var(--hw-gold); }
+.cw-track i.cw-track__all { border-radius: 2px; border-style: dashed; }
+.cw-rail .range { position: absolute; inset: 0 0 auto; height: 44px; margin: 0; background: transparent; }
+.cw-rail .range::-moz-range-track { background: transparent; }
+.cw-rail .range:disabled { cursor: default; opacity: .5; }
+.cw-rail .range:focus { border: none; box-shadow: none; outline: none; }
+.cw-rail .range:focus-visible { outline: 3px solid var(--hw-secondary-blue); outline-offset: 2px; border-radius: var(--hw-radius-sm); }
+.cw-marks { position: absolute; left: 9px; right: 9px; top: 36px; height: 18px; font-size: .78rem; color: var(--hw-secondary-black); pointer-events: none; }
+.cw-marks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.cw-marks .is-first { transform: translateX(-9px); }
+.cw-marks .is-last { transform: translateX(calc(-100% + 9px)); }
+.cw-tray { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 10px; border: 1px dashed var(--hw-secondary-black-50); border-radius: var(--hw-radius-sm); }
+.cw-tray__label { font-weight: 700; }
+.cw-tray__note { color: var(--hw-secondary-black); font-size: .88rem; }
+.cw-tray .chip { font: inherit; font-size: .92rem; cursor: pointer; }
+.cw-tray .chip.is-waiting { opacity: .65; border-style: dashed; }
+.cw-details .cw-later { color: var(--hw-secondary-black); font-size: .92rem; margin: 10px 0 0; }
+
+/* Date-order list */
+.cw-order { list-style: none; margin: 0; padding: 0; display: grid; }
+.cw-order li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--hw-border); flex-wrap: wrap; }
+.cw-order li.is-now { background: var(--hw-brand-gold-20, #fdf1d6); }
+.cw-order__event { flex: 1 1 220px; display: grid; text-align: left; font: inherit; color: inherit; background: none; border: none; padding: 8px 4px; }
+.cw-order__event:hover strong { color: var(--hw-red); }
+.cw-order__event .cw-date { margin: 0; font-size: .88rem; }
+.cw-order__moves { display: flex; gap: 4px; }
+.cw-order__moves .btn { min-width: 44px; font-size: 1.1rem; }
+.cw-order__intro { margin: 0; }
+.cw-order__heading { text-align: left; margin: 8px 0 0; }
+
+/* New events and arrows fade in as the timeline reaches them. */
+@media (prefers-reduced-motion: no-preference) {
+  .cw-node, .cw-edge { animation: cw-appear .45s ease-out; }
+}
+@keyframes cw-appear { from { opacity: 0; } }
+
 @media (max-width: 1040px) {
   .cw-workspace { display: block; }
   .cw-inspector { position: sticky; top: auto; bottom: 0; max-height: none; overflow: visible; border: none; border-top: 1px solid var(--hw-border); }
@@ -233,5 +282,9 @@
   .cw-choices .selectable-card__icon { grid-row: 1 / 3; margin: 0; }
   .cw-pair { grid-template-columns: 1fr; }
   .cw-pair__arrow { display: none; }
+  .cw-time { padding: 8px 12px 10px; }
+  .cw-player { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .cw-rail { grid-column: 1 / -1; grid-row: 2; }
+  .cw-marks .is-middle { display: none; }
 }
 

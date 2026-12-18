@@ -6,12 +6,16 @@ import { LinkDialog, EventDialog } from './forms'
 import { Graph, LineKey } from './graph'
 import { graphLayout, orientationOf, placeNodes, reflow, type SavedPositions } from './layout'
 import { connectionsOf, initialsOf, labelOf, linkKey, relationships, type Connection, type Relationship, type Web } from './model'
-import { LIMITS, formatRange, makeEvent, type EventInput } from './validate'
+import { TimelineDialog, TimelinePlayer } from './player'
+import { chronology, lastStep, moveTie, revealed, stepFor, stepOf, throughAt } from './timeline'
+import { LIMITS, formatRange, makeEvent, shortDate, type EventInput } from './validate'
 
 type Side = 'All' | 'Causes' | 'Effects'
 
 const typeNames: Record<Relationship, string> = { direct: 'direct cause', trigger: 'trigger', condition: 'long-term condition' }
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+// Time between steps while the timeline plays.
+const PLAY_STEP_MS = 1500
 
 function useMedia(query: string) {
   return useSyncExternalStore(
@@ -42,7 +46,7 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
   const [connection, setConnection] = useState<string | null>(null)
   const [side, setSide] = useState<Side>('All')
   const [expanded, setExpanded] = useState(false)
-  const [dialog, setDialog] = useState<'event' | 'link' | null>(null)
+  const [dialog, setDialog] = useState<'event' | 'link' | 'order' | null>(null)
   const [mode, setMode] = useState<Exploration>({ kind: 'none' })
   const [filter, setFilter] = useState<Relationship | null>(null)
   const [query, setQuery] = useState('')
@@ -50,6 +54,9 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
   const [message, setMessage] = useState<string | null>(null)
   const [cam, setCam] = useState<{ key: string; camera: Camera } | null>(null)
   const [boardWidth, setBoardWidth] = useState<number | null>(null)
+  // Timeline: the newest event on the board (null = All dates), and whether it is playing.
+  const [through, setThrough] = useState<string | null>(null)
+  const [playing, setPlaying] = useState(false)
   const details = useRef<HTMLDivElement>(null)
   const activeRow = useRef<HTMLDivElement>(null)
   const compact = useMedia('(max-width: 700px)')
@@ -58,7 +65,18 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
   const byId = new Map(web.events.map(event => [event.id, event]))
   const event = byId.get(selected) ?? web.events[0]
   const name = (id: string) => labelOf(byId.get(id)!)
-  const { causes, effects } = connectionsOf(web, event.id)
+
+  // The timeline decides which events are on the board; it never adds a link.
+  const time = chronology(web.events)
+  const last = lastStep(time)
+  const step = stepOf(time, through)
+  const shown = revealed(time, through)
+  const onBoard = (link: Connection) => !shown || (shown.has(link.from) && shown.has(link.to))
+
+  const { causes: allCauses, effects: allEffects } = connectionsOf(web, event.id)
+  const causes = allCauses.filter(onBoard)
+  const effects = allEffects.filter(onBoard)
+  const later = allCauses.length + allEffects.length - causes.length - effects.length
   const groups = { All: [...causes, ...effects], Causes: causes, Effects: effects }
   const full = web.events.length >= LIMITS.events
   const canConnect = web.events.length >= 2
@@ -73,7 +91,7 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
   const zoom = zoomOf(camera, area)
   const percent = Math.round(zoom * (boardWidth ? boardWidth / area.width : 1) * 100)
 
-  const explored = viewOf(web, event.id, filter, mode)
+  const explored = viewOf(web, event.id, filter, mode, shown)
   const matches = query.trim() ? searchEvents(web.events, query) : null
   const view = matches && (mode.kind === 'none' || mode.kind === 'focus')
     ? { ...explored, lit: new Set(matches.map(match => match.id)), litLinks: new Set<string>() }
@@ -87,6 +105,21 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
     const timer = setTimeout(() => setMode({ ...mode, shown: mode.shown + 1 }), 1100)
     return () => clearTimeout(timer)
   }, [mode, layers.length])
+
+  // Playing advances one event at a time and stops at All dates. The ref holds
+  // this render's seek so the timer always uses the current web and camera.
+  const advance = useRef(() => {})
+  useEffect(() => {
+    advance.current = () => {
+      seek(step + 1, true)
+      if (step + 1 >= last) setPlaying(false)
+    }
+  })
+  useEffect(() => {
+    if (!playing) return
+    const timer = setTimeout(() => advance.current(), PLAY_STEP_MS)
+    return () => clearTimeout(timer)
+  }, [playing, step])
 
   // Reveal the explanation inside the phone sheet without moving the graph.
   useLayoutEffect(() => {
@@ -107,7 +140,13 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
       if (!link) choosePath(id)
       return
     }
-    if (id !== event.id) {
+    setPlaying(false)
+    if (shown && !shown.has(id)) {
+      // Choosing an event the timeline hasn't reached moves the timeline to it.
+      setThrough(throughAt(time, stepFor(time, id)))
+      setMode({ kind: 'none' })
+      if (layout.nodes[id]) setCamera(revealCamera(camera, layout.nodes[id]))
+    } else if (id !== event.id) {
       if (mode.kind === 'trace' || mode.kind === 'path') setMode({ kind: 'none' })
       if (mode.kind === 'focus') fitTo(neighborhood(explored.links, id, mode.steps), ZOOM.focus)
       else if (layout.nodes[id]) setCamera(revealCamera(camera, layout.nodes[id]))
@@ -119,6 +158,28 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
     setPlacing(false)
   }
 
+  // Show the web as it stood at one step. The event that step adds becomes the selection.
+  function seek(next: number, keepPlaying = false) {
+    if (!keepPlaying) setPlaying(false)
+    const target = Math.max(0, Math.min(next, last))
+    setThrough(throughAt(time, target))
+    setMode({ kind: 'none' })
+    setConnection(null)
+    setMessage(null)
+    setPlacing(false)
+    const id = time.dated[target]?.id
+    if (!id) return
+    if (id !== event.id && layout.nodes[id]) setCamera(revealCamera(camera, layout.nodes[id]))
+    onSelect(id)
+  }
+
+  function togglePlay() {
+    if (playing) return setPlaying(false)
+    const first = step >= last ? 0 : step + 1
+    seek(first, true)
+    setPlaying(first < last)
+  }
+
   function choosePath(to: string) {
     if (to === event.id) return setMessage('Pick a different event as the destination.')
     setMode({ kind: 'path', to, links: shortestPath(explored.links, event.id, to) })
@@ -128,12 +189,14 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
 
   function startPath() {
     setMessage(null)
+    setPlaying(false)
     setPlacing(false)
     setMode(mode.kind === 'picking' ? { kind: 'none' } : { kind: 'picking' })
   }
 
   function toggleFocus() {
     setMessage(null)
+    setPlaying(false)
     if (mode.kind === 'focus') {
       setMode({ kind: 'none' })
       setCamera(homeCamera(area))
@@ -151,6 +214,7 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
 
   function trace(direction: 'out' | 'in') {
     setPlacing(false)
+    setPlaying(false)
     if (mode.kind === 'trace' && mode.direction === direction) return setMode({ kind: 'none' })
     const found = traceLayers(explored.links, event.id, direction)
     if (!found.length) {
@@ -211,17 +275,27 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
 
   function addEvent(input: EventInput) {
     const added = makeEvent(input, web.events)
+    // Show every date so the new event is on the board.
+    setThrough(null)
+    setPlaying(false)
     onChange!({ ...web, events: [...web.events, added] }, added.id)
     setDialog(null)
     setConnection(null)
   }
 
   function addLink(link: Connection) {
+    setThrough(null)
+    setPlaying(false)
     onChange!({ ...web, links: [...web.links, link] }, link.to)
     setDialog(null)
     setConnection(linkKey(link))
     setSide('All')
     setExpanded(true)
+  }
+
+  function moveInOrder(id: string, direction: -1 | 1) {
+    const next = moveTie(web, id, direction)
+    if (next) onChange!(next, event.id)
   }
 
   const hiddenEvents = web.events.length - view.visible.size
@@ -307,7 +381,7 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
               </>
             )}
             <select className="select" aria-label="Select an event" value={event.id} onChange={e => select(e.target.value)}>
-              {web.events.map(item => <option key={item.id} value={item.id}>{labelOf(item, 40)}</option>)}
+              {[...time.dated, ...time.unknown].map(item => <option key={item.id} value={item.id}>{labelOf(item, 40)}</option>)}
             </select>
           </div>
         </div>
@@ -357,7 +431,14 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
             )}
           </div>
         </div>
-        {kind === 'example' ? (
+        <TimelinePlayer time={time} step={step} last={last} playing={playing} onPlay={togglePlay} onSeek={seek}
+          onList={() => { setPlaying(false); setDialog('order') }} onPick={id => select(id)} />
+        {shown ? (
+          <p className="cw-question">
+            <strong>{`As of ${shortDate(time.dated[step].date)}: what was already in place?`}</strong>
+            Arrows appear only once both events are on the board and someone explained the link. Happening earlier doesn’t make an event a cause.
+          </p>
+        ) : kind === 'example' ? (
           <p className="cw-question"><strong>Why did Britain enter the war?</strong> Compare the invasion of Belgium with the arms race. Which was the immediate trigger?</p>
         ) : web.links.length === 0 ? (
           <p className="cw-question">
@@ -457,7 +538,7 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
             ))}
           </div>
           {groups[side].length === 0 && (
-            <p className="cw-empty">{groups.All.length === 0 ? 'No links. An earlier date alone is not evidence of a cause.' : `No ${side.toLowerCase()} shown in this web.`}</p>
+            <p className="cw-empty">{groups.All.length === 0 && !later ? 'No links. An earlier date alone is not evidence of a cause.' : groups.All.length === 0 ? 'No links on the board yet.' : `No ${side.toLowerCase()} shown in this web.`}</p>
           )}
           {groups[side].map(link => {
             const key = linkKey(link)
@@ -480,10 +561,17 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
               </div>
             )
           })}
+          {later > 0 && (
+            <p className="cw-later">{plural(later, 'more link')} {later === 1 ? 'appears' : 'appear'} when the timeline reaches {later === 1 ? 'the other event' : 'the other events'}.</p>
+          )}
         </div>
       </aside>
       {dialog === 'event' && <EventDialog onClose={() => setDialog(null)} onAdd={addEvent} />}
       {dialog === 'link' && <LinkDialog web={web} from={event.id} onClose={() => setDialog(null)} onAdd={addLink} />}
+      {dialog === 'order' && (
+        <TimelineDialog time={time} step={step} last={last} onSeek={seek} onPick={id => select(id)}
+          onMove={onChange ? moveInOrder : undefined} onClose={() => setDialog(null)} />
+      )}
     </div>
   )
 }

@@ -179,6 +179,7 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
         <p>Arrows appear only where someone wrote an explanation. Position doesn’t show time. Bigger circles have more links, not more historical importance. Pictures illustrate events; they don’t prove a connection.</p>
         <p><strong>Explore.</strong> Choose a line type in the legend to show only those arrows. <strong>Focus</strong> keeps an event and its neighbors; <strong>+1 step</strong> widens it. <strong>Trace</strong> follows causes or effects one step at a time. <strong>Path</strong> finds the shortest chain of arrows to another event; it summarizes the author’s reasoning, not proven history.</p>
         <p><strong>Move around.</strong> Drag empty space to pan, and use the wheel, a pinch or the zoom buttons to zoom. Drag an event to move it, or choose <strong>Move</strong> and tap an empty spot (Shift + arrow keys with a keyboard). <strong>Reflow</strong> tidies the layout and <strong>Reset layout</strong> undoes every move; neither changes dates or links.</p>
+        <p><strong>Play time.</strong> Play, pause or drag the timeline to add events in date order. Each step is one event, not an equal stretch of time. An arrow appears only once both of its events are on the board, and only because someone explained it. <strong>Date order</strong> lists every event; events with unknown dates wait in their own tray and join at All dates.</p>
         <div className="cw-actions"><button className="btn" onClick={onClose}>Close</button></div>
       </div>
     </Modal>

@@ -112,3 +112,41 @@ describe('exploring the board', () => {
     expect(fixed).toContain('Focus')
   })
 })
+describe('the timeline player', () => {
+  it('starts at All dates with one slider step per event', () => {
+    const html = renderToStaticMarkup(<Workspace web={example} kind="example" selected="britain" onSelect={noop} />)
+    const player = html.split('aria-label="Timeline"')[1]
+    expect(player).toContain('aria-label="Play timeline"')
+    expect(player).toContain('All dates')
+    expect(player).toMatch(/type="range"[^>]*max="12"/)
+    expect(player).toContain('Date order')
+    expect(player.match(/<i /g)).toHaveLength(13)
+    expect(player).not.toContain('Date unknown')
+  })
+
+  it('keeps undated events in a tray and lists the select menu in date order', () => {
+    const web = {
+      title: 'Revolution',
+      events: [
+        { id: 'massacre', title: 'Boston Massacre', date: '?' },
+        { id: 'party', title: 'Boston Tea Party', date: '1773-12-16' },
+        { id: 'stamp', title: 'Stamp Act', date: '1765-03-22' },
+      ],
+      links: [],
+    }
+    const html = renderToStaticMarkup(<Workspace web={web} kind="draft" selected="party" onSelect={noop} onChange={noop} />)
+    expect(html).toContain('Date unknown')
+    expect(html).toMatch(/class="chip"[^>]*>Boston Massacre</)
+    // Two dated steps plus All dates.
+    expect(html).toMatch(/type="range"[^>]*max="2"/)
+    const menu = html.split('aria-label="Select an event"')[1].split('</select>')[0]
+    expect(menu.indexOf('Stamp Act')).toBeLessThan(menu.indexOf('Boston Tea Party'))
+    expect(menu.indexOf('Boston Tea Party')).toBeLessThan(menu.indexOf('Boston Massacre'))
+  })
+
+  it('cannot play a web with a single event', () => {
+    const web = { title: 'One', events: [{ id: 'a', title: 'A', date: '1900' }], links: [] }
+    const html = renderToStaticMarkup(<Workspace web={web} kind="draft" selected="a" onSelect={noop} onChange={noop} />)
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Play timeline"/)
+  })
+})

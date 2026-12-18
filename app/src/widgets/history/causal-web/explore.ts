@@ -100,9 +100,11 @@ export interface View {
 }
 
 // What the canvas should draw and emphasize for the current exploration.
-export function viewOf(web: Web, selected: string, filter: Relationship | null, mode: Exploration): View {
-  const links = linksOfType(web, filter)
-  const all = new Set(web.events.map(event => event.id))
+// `shown` limits the board to events the timeline has reached (null = all);
+// a link is usable only once both of its events are shown.
+export function viewOf(web: Web, selected: string, filter: Relationship | null, mode: Exploration, shown: Set<string> | null = null): View {
+  const links = linksOfType(web, filter).filter(link => !shown || (shown.has(link.from) && shown.has(link.to)))
+  const all = shown ?? new Set(web.events.map(event => event.id))
   let visible = all
   let lit: Set<string> | null = null
   let litLinks: Set<string> | null = null
