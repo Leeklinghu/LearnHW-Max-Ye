@@ -38,6 +38,21 @@ describe('local draft', () => {
     expect(loadDraft(memory({ [DRAFT_KEY]: JSON.stringify({ version: 2, web }) }))).toBeNull()
   })
 
+  it('keeps moved positions for events that exist and drops damaged ones', () => {
+    const storage = memory()
+    const positions = { landscape: { tea: [120, 80] as [number, number] }, portrait: { party: [50, 60] as [number, number] } }
+    saveDraft(storage, { web, selected: 'tea', positions })
+    expect(loadDraft(storage)).toEqual({ web, selected: 'tea', positions })
+
+    const saved = JSON.parse(storage.data.get(DRAFT_KEY)!)
+    saved.positions = { landscape: { tea: [1, 'x'], gone: [1, 2], party: [3, 4] }, portrait: 'nope' }
+    storage.setItem(DRAFT_KEY, JSON.stringify(saved))
+    expect(loadDraft(storage)?.positions).toEqual({ landscape: { party: [3, 4] } })
+    saved.positions = { landscape: { gone: [1, 2] } }
+    storage.setItem(DRAFT_KEY, JSON.stringify(saved))
+    expect(loadDraft(storage)).toEqual({ web, selected: 'tea' })
+  })
+
   it('reports a storage failure instead of failing silently', () => {
     const full = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError') } }
     expect(saveDraft(full, { web, selected: 'tea' })).toMatch(/couldn’t save/i)

@@ -1,7 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
+import { homeCamera } from './camera'
+import { viewOf } from './explore'
+import { Graph } from './graph'
 import CausalWeb from './index'
+import { graphLayout } from './layout'
 import { example, labelOf } from './model'
 import { SAMPLE_JSON } from './sample'
 import { parseWeb } from './validate'
@@ -70,5 +74,41 @@ describe('a student draft', () => {
     const html = renderToStaticMarkup(<Workspace web={linked} kind="draft" selected="treaty" onSelect={noop} onChange={noop} />)
     expect(html.match(/marker-end=/g)).toHaveLength(1)
     expect(html).toContain('aria-label="Armistice → Treaty of Versailles: Direct cause"')
+  })
+})
+
+describe('exploring the board', () => {
+  const layout = graphLayout(example, false)
+  const draw = (view: ReturnType<typeof viewOf>) => renderToStaticMarkup(
+    <Graph web={example} layout={layout} compact={false} reduced={false} camera={homeCamera(layout)} view={view}
+      selected="sarajevo" connection={null} picking={false} placing={false} onSelect={noop} onCamera={noop} onMove={noop} />,
+  )
+
+  it('Focus draws only Sarajevo, its neighbors and the arrows between them', () => {
+    const html = draw(viewOf(example, 'sarajevo', null, { kind: 'focus', steps: 1 }))
+    expect(html.match(/class="cw-node"/g)).toHaveLength(3)
+    expect(html.match(/marker-end=/g)).toHaveLength(3)
+    expect(draw(viewOf(example, 'sarajevo', null, { kind: 'focus', steps: 2 })).match(/class="cw-node"/g)).toHaveLength(6)
+  })
+
+  it('the type filter hides other arrows but keeps every event', () => {
+    const html = draw(viewOf(example, 'sarajevo', 'trigger', { kind: 'none' }))
+    expect(html.match(/class="cw-node"/g)).toHaveLength(13)
+    expect(html.match(/marker-end=/g)).toHaveLength(example.links.filter(link => link.type === 'trigger').length)
+  })
+
+  it('draws a moved event where the student put it, and offers Reflow and Reset only when moving is possible', () => {
+    const moved = renderToStaticMarkup(<Workspace web={example} kind="example" selected="britain" onSelect={noop}
+      positions={{ landscape: { titanic: [500, 250] } }} onPositions={noop} />)
+    expect(moved).toContain('data-id="titanic" transform="translate(500 250)"')
+    expect(moved).toContain('>Reflow</button>')
+    expect(moved).toMatch(/<button[^>]*>Reset layout<\/button>/)
+    expect(moved).not.toMatch(/<button[^>]*disabled=""[^>]*>Reset layout/)
+
+    const fresh = renderToStaticMarkup(<Workspace web={example} kind="example" selected="britain" onSelect={noop} onPositions={noop} />)
+    expect(fresh).toMatch(/<button[^>]*disabled=""[^>]*>Reset layout/)
+    const fixed = renderToStaticMarkup(<Workspace web={example} kind="example" selected="britain" onSelect={noop} />)
+    expect(fixed).not.toContain('Reflow')
+    expect(fixed).toContain('Focus')
   })
 })

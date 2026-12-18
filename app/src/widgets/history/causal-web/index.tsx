@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { IconGraph } from '../../../components/icons'
 import { browserStorage, loadDraft, saveDraft, type Draft } from './draft'
 import { HelpDialog } from './forms'
+import type { SavedPositions } from './layout'
 import { example, type Web } from './model'
 import { StartScreen } from './start'
 import { makeEvent, type EventInput } from './validate'
@@ -19,6 +20,8 @@ export default function CausalWeb() {
   const [draft, setDraft] = useState<Draft | null>(() => loadDraft(storage))
   const [screen, setScreen] = useState<Screen>(draft ? 'draft' : 'start')
   const [exampleSelected, setExampleSelected] = useState('britain')
+  // Moving events in the example lasts for this visit only; the original never changes.
+  const [examplePositions, setExamplePositions] = useState<SavedPositions>({})
   const [saveError, setSaveError] = useState<string | null>(null)
   const [help, setHelp] = useState(false)
 
@@ -51,15 +54,17 @@ export default function CausalWeb() {
       </header>
       {screen === 'start' && (
         <StartScreen draft={draft} onResume={() => setScreen('draft')} onCreate={create}
-          onExample={() => { setExampleSelected('britain'); setScreen('example') }} onImport={importWeb} />
+          onExample={() => { setExampleSelected('britain'); setExamplePositions({}); setScreen('example') }} onImport={importWeb} />
       )}
       {screen === 'example' && (
-        <Workspace key="example" web={example} kind="example" selected={exampleSelected} onSelect={setExampleSelected} />
+        <Workspace key="example" web={example} kind="example" selected={exampleSelected} onSelect={setExampleSelected}
+          positions={examplePositions} onPositions={setExamplePositions} />
       )}
       {screen === 'draft' && draft && (
         <Workspace key="draft" web={draft.web} kind="draft" selected={draft.selected} saveError={saveError}
           onSelect={id => commit({ ...draft, selected: id })}
-          onChange={(web, selected) => commit({ web, selected })} />
+          onChange={(web, selected) => commit({ ...draft, web, selected })}
+          positions={draft.positions} onPositions={positions => commit({ ...draft, positions })} />
       )}
       {help && <HelpDialog onClose={() => setHelp(false)} />}
     </main>

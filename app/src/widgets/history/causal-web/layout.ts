@@ -121,6 +121,109 @@ export function graphLayout(web: Web, compact: boolean): Layout {
   return { nodes, width, height, bend: preset?.bend ?? {} }
 }
 
+/* ---------- Moved events ----------
+   Positions a student chose by dragging or Reflow, in layout units, kept per
+   orientation. They change only where an event sits, never its date or links. */
+
+export type Positions = Record<string, [number, number]>
+export type Orientation = 'landscape' | 'portrait'
+export type SavedPositions = Partial<Record<Orientation, Positions>>
+
+export const orientationOf = (compact: boolean): Orientation => (compact ? 'portrait' : 'landscape')
+
+export function placeNodes(layout: Layout, positions: Positions = {}): Layout {
+  const nodes: Record<string, Portrait> = {}
+  for (const [id, node] of Object.entries(layout.nodes)) {
+    const at = positions[id]
+    nodes[id] = at ? { ...node, x: at[0], y: at[1] } : node
+  }
+  return { ...layout, nodes }
+}
+
+const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
+
+// Keep a moved event, its caption and badge on the board.
+export function keepInside(layout: Layout, id: string, x: number, y: number): [number, number] {
+  const r = layout.nodes[id].r
+  return [
+    Math.round(clamp(x, r + 16, layout.width - r - 16) * 10) / 10,
+    Math.round(clamp(y, r + 16, layout.height - r - 36) * 10) / 10,
+  ]
+}
+
+// Reflow: linked events attract, crowded ones push apart, and everything stays
+// near where it started and inside the canvas. Deterministic for the same input.
+export function reflow(layout: Layout, links: { from: string; to: string }[], rounds = 160): Positions {
+  const { width, height } = layout
+  const ids = Object.keys(layout.nodes)
+  const r = (id: string) => layout.nodes[id].r
+  const start = Object.fromEntries(ids.map(id => [id, { x: layout.nodes[id].x, y: layout.nodes[id].y }]))
+  const at = Object.fromEntries(ids.map(id => [id, { ...start[id] }]))
+  const keepInside = (id: string) => {
+    const margin = r(id) + 16
+    at[id].x = clamp(at[id].x, margin, width - margin)
+    at[id].y = clamp(at[id].y, margin, height - margin - 20) // room for the caption
+  }
+  const want = clamp(Math.sqrt((width * height) / Math.max(ids.length, 1)) * 0.8, 120, 260)
+  const apart = (i: number, j: number) => {
+    const a = at[ids[i]]
+    const b = at[ids[j]]
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    let d = Math.hypot(dx, dy)
+    if (d < 0.5) { dx = Math.cos(i + 2 * j); dy = Math.sin(i + 2 * j); d = 1 }
+    return { dx: dx / d, dy: dy / d, d }
+  }
+
+  if (ids.length > 1) {
+    const index = new Map(ids.map((id, i) => [id, i]))
+    for (let t = 0; t < rounds; t++) {
+      const move = ids.map(() => ({ x: 0, y: 0 }))
+      for (let i = 0; i < ids.length; i++) {
+        for (let j = i + 1; j < ids.length; j++) {
+          const { dx, dy, d } = apart(i, j)
+          const need = r(ids[i]) + r(ids[j]) + 48
+          const push = Math.min(14, (want * want * 0.6) / Math.max(d * d, 100)) + (d < need ? 0.5 * (need - d) : 0)
+          move[i].x -= dx * push; move[i].y -= dy * push
+          move[j].x += dx * push; move[j].y += dy * push
+        }
+      }
+      for (const link of links) {
+        const i = index.get(link.from)
+        const j = index.get(link.to)
+        if (i === undefined || j === undefined || i === j) continue
+        const { dx, dy, d } = apart(i, j)
+        const pull = clamp(0.05 * (d - want), -6, 10)
+        move[i].x += dx * pull; move[i].y += dy * pull
+        move[j].x -= dx * pull; move[j].y -= dy * pull
+      }
+      const cool = 0.7 * (1 - t / rounds)
+      ids.forEach((id, i) => {
+        at[id].x += cool * (move[i].x + 0.02 * (start[id].x - at[id].x))
+        at[id].y += cool * (move[i].y + 0.02 * (start[id].y - at[id].y))
+        keepInside(id)
+      })
+    }
+    // Finish by separating anything still overlapping.
+    for (let pass = 0; pass < 80; pass++) {
+      let moved = false
+      for (let i = 0; i < ids.length; i++) {
+        for (let j = i + 1; j < ids.length; j++) {
+          const { dx, dy, d } = apart(i, j)
+          const overlap = r(ids[i]) + r(ids[j]) + 26 - d
+          if (overlap <= 0) continue
+          moved = true
+          at[ids[i]].x -= (dx * overlap) / 2; at[ids[i]].y -= (dy * overlap) / 2
+          at[ids[j]].x += (dx * overlap) / 2; at[ids[j]].y += (dy * overlap) / 2
+          keepInside(ids[i]); keepInside(ids[j])
+        }
+      }
+      if (!moved) break
+    }
+  }
+  return Object.fromEntries(ids.map(id => [id, [Math.round(at[id].x * 10) / 10, Math.round(at[id].y * 10) / 10]]))
+}
+
 // Clip along the end tangents so even a curved arrow ends outside the ring.
 function boundary(node: Portrait, control: Point, gap: number) {
   const dx = control.x - node.x
