@@ -69,6 +69,31 @@ export function formatRange(date: string, end?: string) {
   return end ? `${formatOne(date)} – ${formatOne(end)}` : formatOne(date)
 }
 
+// Short form for timeline labels: Jun 28, 1914 · Jun 1914 · c. 1898 · 500 BCE.
+export function shortDate(text: string) {
+  if (text === '?') return 'Unknown'
+  const parts = parseParts(text)
+  if (typeof parts === 'string') return text
+  const prefix = parts.approx ? 'c. ' : ''
+  const month = parts.month ? MONTHS[parts.month - 1].slice(0, 3) : ''
+  if (parts.bce) return `${prefix}${parts.year} BCE`
+  if (parts.day) return `${prefix}${month} ${parts.day}, ${parts.year}`
+  if (parts.month) return `${prefix}${month} ${parts.year}`
+  return `${prefix}${parts.year}`
+}
+
+/* Sort key for a single date, or null when it is unknown. Missing parts count
+   as 0, so a less precise date comes first within its period (1914, then
+   1914-06, then 1914-06-28). “c.” doesn’t change the order. 1 BCE is year 0,
+   so it sits immediately before 1 CE. */
+export function dateKey(text: string): [number, number, number] | null {
+  const value = text.trim()
+  if (value === '?') return null
+  const parts = parseParts(value)
+  if (typeof parts === 'string') return null
+  return [parts.bce ? 1 - parts.year : parts.year, parts.month ?? 0, parts.day ?? 0]
+}
+
 /* ---------- Events ---------- */
 
 export interface EventInput { title: string; date: string; end: string; description: string; source: string }
