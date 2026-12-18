@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { CausalWebCard } from '../history/History'
 
 interface Subject {
   key: string
@@ -44,6 +45,11 @@ export default function Home() {
     <main className="page">
       <div className="container widgets-page">
         <h1 className="h1">Class Resources</h1>
+
+        <h2 className="h5 eyebrow">Featured widgets</h2>
+        <div className="widgets-grid widgets-grid--featured">
+          <CausalWebCard />
+        </div>
 
         <h2 className="h5 eyebrow">Subjects</h2>
         <div className="widgets-grid">

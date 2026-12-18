@@ -36,6 +36,7 @@ const clamp = (value: number, low: number, high: number) => Math.min(high, Math.
 interface Point { x: number; y: number }
 interface Lean { id: string; x: number; y: number }
 type Gesture =
+  | { kind: 'link'; id: string; client: Point; moved: boolean }
   | { kind: 'node'; id: string; start: Point; origin: Point; client: Point; moved: boolean; at?: [number, number]; lean?: Lean }
   | { kind: 'pan'; client: Point; camera: Camera; moved: boolean }
   | { kind: 'pinch'; distance: number; mid: Point }
@@ -54,6 +55,7 @@ interface GraphProps {
   pickLabel?: string // spoken before an event's name while picking
   placing: boolean // tap-to-move: the next empty spot receives the selected event
   onSelect: (id: string, link?: string) => void
+  onConnect?: (from: string, to: string) => void
   onCamera: (camera: Camera) => void
   onMove: (id: string, at: [number, number]) => void
   onResize?: (width: number) => void
@@ -74,6 +76,7 @@ export function Graph(props: GraphProps) {
   const swallowClick = useRef(false)
   const settle = useRef(0)
   const [hover, setHover] = useState<string | null>(null)
+  const [connecting, setConnecting] = useState<{ from: Point; to: Point } | null>(null)
   const [drag, setDrag] = useState<{ id: string; x: number; y: number } | null>(null)
   const [lean, setLean] = useState<Lean | null>(null)
 
@@ -143,6 +146,7 @@ export function Graph(props: GraphProps) {
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()]
+      setConnecting(null)
       setDrag(null)
       setLean(null)
       gesture.current = { kind: 'pinch', distance: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }
@@ -152,7 +156,9 @@ export function Graph(props: GraphProps) {
     const target = event.target as Element
     const id = target.closest('[data-id]')?.getAttribute('data-id')
     const client = { x: event.clientX, y: event.clientY }
-    if (id && !picking) {
+    if (id && !picking && !placing && event.shiftKey && props.onConnect) {
+      gesture.current = { kind: 'link', id, client, moved: false }
+    } else if (id && !picking) {
       const start = toLayout(event.clientX, event.clientY)
       const node = layout.nodes[id]
       if (start) gesture.current = { kind: 'node', id, start, origin: { x: node.x, y: node.y }, client, moved: false }
@@ -198,6 +204,10 @@ export function Graph(props: GraphProps) {
     }
     const at = toLayout(event.clientX, event.clientY)
     if (!at) return
+    if (now.kind === 'link') {
+      setConnecting({ from: layout.nodes[now.id], to: at })
+      return
+    }
     const [x, y] = keepInside(layout, now.id, now.origin.x + at.x - now.start.x, now.origin.y + at.y - now.start.y)
     const shift = { x: (x - now.origin.x) * 0.15, y: (y - now.origin.y) * 0.15 }
     const size = Math.hypot(shift.x, shift.y)
@@ -219,6 +229,16 @@ export function Graph(props: GraphProps) {
     }
     if (!now?.moved) return
     swallowClick.current = true
+    if (now.kind === 'link') {
+      setConnecting(null)
+      if (event.type !== 'pointerup') return
+      // Pointer capture sends the release to the SVG, not the event under the cursor.
+      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('.cw-node')
+      if (!target || !svg.current?.contains(target)) return
+      const to = target.getAttribute('data-id')
+      if (to && to !== now.id) props.onConnect?.(now.id, to)
+      return
+    }
     if (now.kind !== 'node') return
     if (now.at && event.type === 'pointerup') latest.current.onMove(now.id, now.at)
     setDrag(null)
@@ -304,6 +324,10 @@ export function Graph(props: GraphProps) {
           </g>
         )
       })}
+      {connecting && (
+        <line x1={connecting.from.x} y1={connecting.from.y} x2={connecting.to.x} y2={connecting.to.y}
+          stroke="var(--hw-black)" strokeWidth="3" strokeDasharray="6 4" pointerEvents="none" aria-hidden="true" />
+      )}
       {web.events.map((event, index) => {
         const { id } = event
         if (!view.visible.has(id)) return null

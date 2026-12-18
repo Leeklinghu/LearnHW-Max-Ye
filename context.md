@@ -4,8 +4,7 @@
 
 ## 项目是什么
 - Harvard-Westlake 课程网站 LearnHW 的个人 fork，用来完成 **Learning Widget Project** 作业。
-- 作业说明：https://harvard-westlake.github.io/Topics/view.html?ref=theiss&path=LearningWidget/LearningWidget/README.md
-  （仓库里**没有** `ASSIGNMENT.md`；网页靠 JS 渲染，curl 拿不到原文，需要用户贴原文。PR 目标、提交信息格式、刷新保留进度的标准都还没对过原文。）
+- 已核对 [作业原文](https://github.com/Harvard-Westlake/Topics/blob/theiss/LearningWidget/LearningWidget/ASSIGNMENT.md) 和 [Widget-2](https://github.com/Harvard-Westlake/Topics/blob/theiss/LearningWidget/LearningWidget/milestones/widget-2.md)。可从 `raw.githubusercontent.com/Harvard-Westlake/Topics/theiss/LearningWidget/LearningWidget/` 直接读 Markdown。截止时间是下一课上课前，原文没指定 PR 目标分支。
 - 本地：`~/git/Topics CS/LearnHW-Max-Ye`（原来在 `~/git/LearnHW-Max-Ye`，后来移到这里）。
 - GitHub：`origin` = `git@github.com:Leeklinghu/LearnHW-Max-Ye.git`；`upstream` = `Harvard-Westlake/LearnHW`。
 - Firebase 项目 `learnhw-max-ye` → https://learnhw-max-ye.web.app（`.firebaserc` 已指向它，已部署过一次原版）。
@@ -35,7 +34,8 @@ cd .. && firebase deploy --only hosting
 - `package.json` 里**还没有 `firebase` 前端 SDK**；装它需要用户同意。
 - Firebase 的 Google 登录和 Firestore **还没开启**，用户说先不做（开启前要征得同意）。
 - 用户不希望未经同意就新建文件、安装依赖或改设置；只读检查可以直接做。
-- 作业要求：`PLAN.md` 必须在任何小工具代码之前提交；控制台零报错；刷新后保留进度；手机可用；首页有按钮进入；最后开 pull request。小工具代码可以直接合入 `main`（用户决定，不再按“只在分支”执行）。
+- 作业要求：`PLAN.md` 先于小工具代码；控制台零报错；刷新保留进度（允许 localStorage）；实机验收；Firebase 上首页按钮直达；提交 `(Widget-2): Shipped Widget`，PR 保持打开并写明为谁解决什么问题，最后在 Canvas 交文字和链接。部署、推送、PR 和提交须用户批准。
+- 提交风险：作业明确禁止默认分支上有 widget 提交，和此前阶段 1–3 已 squash 到 `main` 冲突。不要继续合入 `main` 或重写历史，先和老师确认。首版和当前 `PLAN.md` 的开头都缺真实用户、原话和最接近的已有工具及差异；需要本人提供证据、教学来源及确认老师事前批准，不能编造或倒填历史。
 
 ## 样式规范（来自 /admin，原 learnhw-dev 技能）
 只在本项目使用：这里按 HW 品牌规范来，**不要**套用户个人网页审美档案（那是给他自己的网站的），除非他另外说。`app/src/admin/StyleGuide.tsx` 是最新标准，与下面不符时以它为准。
@@ -77,14 +77,14 @@ cd .. && firebase deploy --only hosting
 - 阶段 2（图探索）：在 `Phase-2-Exploration` 开发（`2a856df`），已部署到 learnhw-max-ye.web.app，用户检查后 squash 合入 `main` 为 `e203c0d` 并已推送。根目录 `Causal-Web-Graph-Studio.html` 的删除和 `preview/` 按用户决定不提交。纯逻辑在 `explore.ts`（BFS 距离、Focus 邻域、Trace 分层、Path 最短有向路径、搜索、`viewOf` 算出可见/高亮集合）和 `camera.ts`（相机 = SVG viewBox，平移/缩放/Fit 只改视野，不动位置）；`layout.ts` 加了 `reflow`、`placeNodes`、`keepInside`。UI：工具栏搜索框（实时结果 + 画布高亮）、Path 按钮；画布上方黄色提示条显示当前模式（Focus/+1 step/Trace/Path/筛选/Move）；底部图例即类型筛选（再点一次恢复全部）+ Reflow、缩放、百分比（按实际像素算）、Fit、Reset layout；右栏顶部 Focus / Trace causes / Trace effects / Path from here / Move，Trace 和 Path 的每一步带解释。拖动节点（邻居短暂跟随后回弹）、拖空白平移、滚轮/双指缩放；无障碍替代：Move 后点空白处、Shift+方向键。
 - 位置存草稿 `positions.{landscape|portrait}`，只记被移动的事件；示例的移动只存在本次访问内存里。手势逻辑里相机和拖动终点用 ref 保存，避免连续事件在同一帧内丢失（曾出现过）。窄屏 `.cw-graph` 用 `touch-action: pan-y`，保证手指能滚动页面。
 - 阶段 3（时间轴）：在 `Phase-3-Timeline` 开发（`d5870f3`），已部署到 learnhw-max-ye.web.app，用户检查后 squash 合入 `main` 并已推送。纯逻辑在 `timeline.ts`：`chronology` 先按开始日期、再按结束日期、最后按 `web.events` 数组顺序排序（数组顺序就是同日事件的手动顺序）；`dateKey`（在 `validate.ts`）把缺失的月/日记为 0，所以精度低的日期排在同一时期的前面，`c.` 不影响排序，1 BCE 紧挨在 1 CE 之前。日期未知（`?`）的事件单独放进 tray，只在 All dates 时上图。滑块每一步代表一个事件，最后一步固定是 All dates；有未知日期时会多出这一步。`through`（当前最后一个上图的事件 id）只存在 Workspace 状态里，**不存进草稿**。`viewOf(..., shown)` 只保留两端事件都已上图的连线，所以 Focus/Trace/Path 只在已出现的事件里工作。UI 在 `player.tsx`：播放/暂停（每步 1.5 秒）、读数、滑块（底下自绘轨道和刻度）、Date order 列表（点击跳到对应日期；草稿里同日事件可以用 ↑/↓ 交换数组位置）、未知日期 tray。选中一个还没上图的事件，会把时间轴推进到它；新增事件或连线时回到 All dates。顶部下拉菜单按日期排序。截取时间段时，检查器只列出已经上图的连线，并提示还有几条会稍后出现；节点大小和角标仍按全部连线计算，保证布局不跳动。
-- 阶段 4（完整编辑与保存）：在 `Phase-4-Editing` 开发，待用户检查后 squash 合入 `main`。
+- 阶段 4（完整编辑与保存）：在 `Phase-4-Editing` 开发（`1dd35cd`），未合入 `main`。旧页面可能被 Hosting 缓存，先用无痕窗口核对，不要清除含学生草稿的网站数据。
   - 存储：`library.ts`，键 `learnhw.causal-web.library`（version 2）= `{ current, webs: SavedWeb[] }`，每份含 id、web、selected、positions、created/updated、`fromExample`。没有该键时把旧 v1 草稿读成第一份网（旧键原样保留当备份；库一旦存在就不再读旧键）。每份网单独校验，坏一份只丢那一份。示例图片按名字存（`model.ts` 的 `pictures`），因为构建后的图片地址会变；`fromExample` 的网加载时重新挂上示例的手调 preset，新增事件由 `layout.ts` 的 `extend` 排在 preset 下方。
   - 编辑：纯函数在 `edit.ts`（改事件保留 id 和图片、标题变了就去掉短标签；删事件连带删相关连线；连线原位替换；Add effect 一步建事件 + 连线）。批量输入 `batch.ts`（`date | title`，逐行报错，有错不保存，最多 50 个事件）。推理提醒 `reasoning.ts`：少于 8 个词、只讲时间先后、结果明显早于原因（日期重叠、不完整或 `c.` 都不算）、成环、同名同日；只提醒不拦截。示例里的 17 条解释不会触发提醒（有测试）。
   - 撤销：`undo.ts`，每步存整份 web + selected + positions，最多 50 步，只属于当前打开的网，只在本次访问内存里；移动、Reflow、Reset layout 也能撤销。Ctrl/⌘+Z 撤销，Ctrl/⌘+Shift+Z 或 Ctrl+Y 重做（输入框里和弹窗打开时不触发）。
   - 示例：工具栏和检查器显示编辑按钮，第一次编辑就在 My webs 里生成“(my copy)”副本并切过去，撤销可退回未改动的副本，原示例不变。示例里移动节点仍只在本次访问有效（会带进副本）。
   - UI：头部 “My webs”（原 “New or open”）进入列表，可打开、改名、复制、删除（删除需确认、不可撤销）；新建/导入不再替换，而是新增一份。工具栏 Undo/Redo、Connect（选中原因 → 点 Connect → 在图上点结果，或 “Use a form”）。检查器：Edit event / Add effect / Connect from here / Delete event（只剩一个事件时禁用）；展开的连线下有推理提醒、Edit link / Delete link。重复连线时可跳到 “Edit that link instead”。
-  - 未做：Shift 拖动连线、导出 JSON。
-- 后续阶段：5 首页与历史页入口、验收及获批后交付。
+  - 暂不含 JSON 导出。
+- 阶段 5（集成与交付）：`Phase-5-Integration` 基于阶段 4。首页 Featured widgets 和 History 的 Tools & Maps 共用 `History.tsx` 的 `CausalWebCard`，直达 `/history/causal-web`，不提前加载画布。窄屏导航和卡片换行，导入格式示例在卡片内滚动；键盘焦点与选中状态区分。桌面 Shift 拖动从原因到结果打开同一 Connect 表单，普通拖动仍为移动。正式交付前还需核对上面的提交风险、真机和线上验收。
 
 - 选定原型 `Causal-Web-Graph-Studio.html` 的 **Social** 视图：圆形黑白图像节点、曲线箭头、底部时间轴、可展开详情。其他四种视觉模式为选做。
 - 五视图原型（含一战示例）单独发布在 https://learnhw-max-ye-graph-studio.web.app/ 。更新时仅将该 HTML 作为 `index.html`，用独立 Hosting 配置指定 `site: learnhw-max-ye-graph-studio`，项目仍为 `learnhw-max-ye`。不要覆盖 LearnHW 主站。访客草稿仅保存在各自浏览器中。

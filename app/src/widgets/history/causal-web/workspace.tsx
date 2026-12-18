@@ -170,14 +170,18 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
     setCamera(fitCamera([...ids].map(id => layout.nodes[id]).filter(Boolean), area, max, compact ? 66 : 100))
   }
 
+  function connect(from: string, to: string) {
+    setPlaying(false)
+    setLinking(false)
+    setDialog({ kind: 'link', from, to })
+  }
+
   function select(id: string, link?: string) {
     setMessage(null)
     if (linking) {
       if (link) return
       if (id === event.id) return setMessage('Pick a different event as the effect.')
-      setLinking(false)
-      setDialog({ kind: 'link', from: event.id, to: id })
-      return
+      return connect(event.id, id)
     }
     if (mode.kind === 'picking') {
       if (!link) choosePath(id)
@@ -554,7 +558,8 @@ export function Workspace({ web, kind, selected, onSelect, onChange, saveError, 
         <div className="cw-board">
           <Graph web={web} layout={layout} compact={compact} reduced={reduced} camera={camera} view={view} selected={event.id}
             connection={connection} destination={destination} picking={mode.kind === 'picking' || linking} pickLabel={linking ? 'Connect to ' : 'Path to '} placing={placing}
-            onSelect={select} onCamera={setCamera} onMove={move} onResize={setBoardWidth} />
+            onSelect={select} onConnect={onChange && canConnect ? connect : undefined}
+            onCamera={setCamera} onMove={move} onResize={setBoardWidth} />
         </div>
         <div className="cw-bottom">
           <div className="legend-key cw-legend" role="group" aria-label="Show one type of arrow">

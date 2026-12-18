@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
+import History from '../../../history/History'
+import Home from '../../../pages/Home'
 import { homeCamera } from './camera'
 import { viewOf } from './explore'
 import { Graph } from './graph'
@@ -14,6 +16,18 @@ import { parseWeb } from './validate'
 import { Workspace } from './workspace'
 
 const noop = () => {}
+
+describe('Causal Web entry points', () => {
+  it.each([
+    ['Home', Home, 'Featured widgets'],
+    ['History', History, 'Tools &amp; Maps'],
+  ] as const)('links directly from %s', (_, Page, heading) => {
+    const html = renderToStaticMarkup(<MemoryRouter><Page /></MemoryRouter>)
+    const section = html.split(`${heading}</h2>`)[1]?.split('<h2')[0]
+    const card = section?.split('</a>').find(link => link.includes('href="/history/causal-web"'))
+    expect(card).toContain('Open Causal Web')
+  })
+})
 
 describe('first visit', () => {
   it('starts on an empty canvas with three ways in and no events', () => {

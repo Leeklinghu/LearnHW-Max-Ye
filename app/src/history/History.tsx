@@ -1,5 +1,18 @@
 import { Link } from 'react-router-dom'
 
+export function CausalWebCard() {
+  return (
+    <Link className="widget-card" to="/history/causal-web">
+      <div className="title-row">
+        <h3>Causal Web</h3>
+        <div className="function">Did it happen first, or did it cause what came next?</div>
+      </div>
+      <p>Trace why Britain entered World War I, or build your own timeline and explain each link between events.</p>
+      <span className="button">Open Causal Web</span>
+    </Link>
+  )
+}
+
 export default function History() {
   return (
     <main className="page">
@@ -8,6 +21,8 @@ export default function History() {
 
         <h2 className="h5 eyebrow" style={{ marginTop: '2rem' }}>Tools &amp; Maps</h2>
         <div className="widgets-grid">
+          <CausalWebCard />
+
           <Link className="widget-card" to="/history/world">
             <div className="title-row">
               <h3>3D World — Select Countries</h3>
